@@ -1,0 +1,6 @@
+[build]
+  publish = "public"      # static site, no build step
+[[headers]]
+  for = "/latest.json"
+  [headers.values]
+    Cache-Control = "no-cache"
