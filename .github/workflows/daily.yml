@@ -27,7 +27,7 @@ jobs:
           key: bhav-${{ github.run_id }}
           restore-keys: bhav-
       - run: pip install pandas numpy
-      - run: python nse_scanner.py --out public --capital 500000 --risk-pct 1
+      - run: python nse_scanner.py --out public --account 16000 --max-risk-pct 1.5
       - run: python build_site.py
       - name: Commit (Netlify redeploys on push)
         run: |

@@ -44,6 +44,9 @@ SECTOR_LISTS = {
     "Consumer Durables": "ind_niftyconsumerdurableslist.csv", "Oil & Gas": "ind_niftyoilgaslist.csv",
 }
 MIN_HISTORY = 50
+MAX_POSITION = 0.30        # max share of the account in one stock
+COST = 0.0030              # round trip: STT, stamp duty, brokerage, GST
+POT_HOLDS = (20, 30)       # extra horizons for mean-reversion setups
 WARN = []
 
 
@@ -332,13 +335,21 @@ def sector_table(df: pd.DataFrame) -> pd.DataFrame:
     return s.sort_values("score", ascending=False)
 
 
-def trade_plan(r, capital, risk_pct):
+def position_qty(entry, stop, account, max_risk_pct, size_mult=1.0):
+    """Shares limited by BOTH rupee risk and a 30%-of-account cap per stock."""
+    risk = entry - stop
+    if risk <= 0 or entry <= 0:
+        return 0
+    return int(min(account * max_risk_pct / 100 * size_mult / risk, account * MAX_POSITION / entry))
+
+
+def trade_plan(r, account, max_risk_pct, size_mult=1.0):
     entry = r.close
     stop = max(entry - 1.5 * r.atr, r.low10 * 0.995)
     if stop >= entry - 0.5 * r.atr:
         stop = entry - 1.5 * r.atr
     risk = entry - stop
-    qty = int((capital * risk_pct / 100) // risk) if risk > 0 else 0
+    qty = position_qty(round(entry, 2), round(stop, 2), account, max_risk_pct, size_mult)
     return dict(entry=round(entry, 2), stop=round(stop, 2),
                 t1=round(entry + 1.5 * risk, 2), t2=round(entry + 2.5 * risk, 2),
                 t3=round(entry + 4.0 * risk, 2), risk_pct=round(100 * risk / entry, 2),
@@ -391,13 +402,44 @@ def pick_sector_leaders(df, top_sectors):
     return picks
 
 
-def pick_overall(df, n=5, per_sector=2):
+def pick_overall_v1(df, n=5, per_sector=2):
     """Top-N across the whole market. Swing/safe setups get a ranking bonus; max `per_sector` per sector."""
     pool = df[(~df.hype) & (df.trend_score >= 60) & (df.safety_score >= 66)].copy()
     pool["_rank"] = pool.composite + 8 * pool.is_swing + 4 * pool.is_safe
     picks, cnt = [], {}
     for idx, r in pool.sort_values("_rank", ascending=False).iterrows():
         if cnt.get(r.sector, 0) >= per_sector and r.sector != "Other":
+            continue
+        picks.append(idx); cnt[r.sector] = cnt.get(r.sector, 0) + 1
+        if len(picks) == n: break
+    return picks
+
+
+def breadth_of(df):
+    return float(df.above50.mean()) * 100
+
+
+def regime_of(breadth):
+    return "BULLISH" if breadth >= 55 else "CHOPPY" if breadth >= 40 else "RISK_OFF"
+
+
+def pick_overall(df, n=5, per_sector=2):
+    """v2: regime-gated. SWING first; SAFE only in LEADING sectors with whale >= 65; no picks when breadth < 40%."""
+    breadth = breadth_of(df)
+    regime = regime_of(breadth)
+    if regime == "RISK_OFF":
+        return []
+    pool = df[(~df.hype) & (df.trend_score >= 60) & (df.safety_score >= 66)]
+    leading = pool.sector_status == "LEADING"
+    if regime == "CHOPPY":
+        pool = pool[leading & pool.is_swing & (pool.whale_score >= 60)]
+    else:
+        pool = pool[pool.is_swing | (pool.is_safe & leading & (pool.whale_score >= 65))]
+        if breadth <= 60:                      # above 60% breadth the sector-status gate is lifted
+            pool = pool[pool.sector_status.isin(["LEADING", "IMPROVING"])]
+    picks, cnt = [], {}
+    for idx, r in pool.sort_values(["is_swing", "composite"], ascending=False).iterrows():
+        if cnt.get(r.sector, 0) >= per_sector:
             continue
         picks.append(idx); cnt[r.sector] = cnt.get(r.sector, 0) + 1
         if len(picks) == n: break
@@ -417,8 +459,9 @@ def pick_potential(df, n=5, per_sector=2):
 
 
 # ───────────────────────── backtest (walk-forward on cached history) ─────────────────────────
-def simulate(arr, d, plan, hold):
-    """Enter next session's open; exit at stop / T2 / time-stop. Stop is checked first (conservative)."""
+def simulate(arr, d, plan, hold, slip):
+    """Enter next session's open; exit at stop / T2 / time-stop. Stop is checked first (conservative).
+    Gross = raw open fill, no costs. Net = open fill worsened by `slip`, minus round-trip COST."""
     dates, o, h, l, c = arr
     i = int(dates.searchsorted(np.datetime64(d), side="right"))
     if i + hold > len(dates):
@@ -426,7 +469,9 @@ def simulate(arr, d, plan, hold):
     entry, stop, t1, t2 = o[i], plan["stop"], plan["t1"], plan["t2"]
     risk = plan["entry"] - plan["stop"]
     if risk <= 0 or entry <= stop:
-        return dict(ret=entry / plan["entry"] - 1, r=(entry - plan["entry"]) / max(risk, 1e-9), why="gap_stop", t1=False)
+        gross = entry / plan["entry"] - 1
+        net, base_risk = gross - slip - COST, max(risk, 1e-9)
+        return dict(ret_gross=gross, ret=net, r=net * plan["entry"] / base_risk, why="gap_stop", t1=False)
     hit1 = False
     for k in range(i, i + hold):
         if l[k] <= stop:
@@ -436,7 +481,16 @@ def simulate(arr, d, plan, hold):
             px, why = max(o[k], t2), "target"; break
     else:
         px, why = c[i + hold - 1], "time"
-    return dict(ret=px / entry - 1, r=(px - entry) / risk, why=why, t1=hit1)
+    fill = entry * (1 + slip)
+    net = px / fill - 1 - COST
+    return dict(ret_gross=px / entry - 1, ret=net, r=net * fill / risk, why=why, t1=hit1)
+
+
+def max_drawdown(x, hold, step):
+    """Closed-trade equity curve. Capital is split into overlapping cohorts of 5 slots; unused slots stay in cash."""
+    cohorts = max(1, -(-hold // step))
+    eq = (1 + (x.ret * x.w).groupby(x.date).sum().sort_index() / 5 / cohorts).cumprod()
+    return float((eq / np.maximum(eq.cummax(), 1) - 1).min())
 
 
 def backtest(hist, sec, args):
@@ -463,32 +517,55 @@ def backtest(hist, sec, args):
                 rets.append(c_[i + hold - 1] / o_[i] - 1)
         if rets:
             base.append(float(np.mean(rets)))
-        for book, idxs in (("overall", pick_overall(df)), ("sector_leaders", pick_sector_leaders(df, tops)), ("potential", pick_potential(df))):
+        regime = regime_of(breadth_of(df))
+        books = [("v1", pick_overall_v1(df), hold, 1.0),
+                 ("overall", pick_overall(df), hold, 0.5 if regime == "CHOPPY" else 1.0),
+                 ("sector_leaders", pick_sector_leaders(df, tops), hold, 1.0)]
+        pots = pick_potential(df)
+        books += [(f"potential_{h}", pots, h, 1.0) for h in (hold, *POT_HOLDS)]
+        for book, idxs, h, w in books:
             for idx in idxs:
                 r = df.loc[idx]
-                res = simulate(arrs[r.symbol], d.to_datetime64(), trade_plan(r, args.capital, args.risk_pct), hold)
+                arr = arrs[r.symbol]
+                if book.startswith("potential"):          # same entries for 10/20/30, so horizons compare fairly
+                    i = int(arr[0].searchsorted(d.to_datetime64(), side="right"))
+                    if i + max(POT_HOLDS) > len(arr[0]):
+                        continue
+                res = simulate(arr, d.to_datetime64(), trade_plan(r, args.account, args.max_risk_pct), h,
+                               args.slippage_pct / 100)
                 if res: trades.append(dict(book=book, date=f"{d:%Y-%m-%d}", symbol=r.symbol, sector=r.sector,
-                                           type=kind_of(r), **res))
+                                           type=kind_of(r), w=w, hold=h, **res))
     if not trades:
         return None
     t = pd.DataFrame(trades)
 
     def stats(x):
-        return dict(trades=int(len(x)), win_rate=round(float((x.ret > 0).mean()), 3), avg_ret=round(float(x.ret.mean()), 4),
-                    avg_r=round(float(x.r.mean()), 2), t1_hit=round(float(x.t1.mean()), 3),
+        if not len(x):
+            return None
+        gain, loss = float(x.ret[x.ret > 0].sum()), float(-x.ret[x.ret < 0].sum())
+        return dict(trades=int(len(x)), days=int(x.date.nunique()), win_rate=round(float((x.ret > 0).mean()), 3),
+                    gross_ret=round(float(x.ret_gross.mean()), 4), avg_ret=round(float(x.ret.mean()), 4),
+                    avg_r=round(float(x.r.mean()), 2), profit_factor=round(gain / loss, 2) if loss else None,
+                    max_dd=round(max_drawdown(x, int(x.hold.iloc[0]), args.bt_step), 4),
+                    t1_hit=round(float(x.t1.mean()), 3),
                     stopped=round(float(x.why.isin(["stop", "gap_stop"]).mean()), 3),
                     target=round(float((x.why == "target").mean()), 3))
+    book = lambda name: stats(t[t.book == name])
     ov = t[t.book == "overall"]
+    uni = float(np.mean(base)) if base else None
+    slip = args.slippage_pct / 100
     return dict(
-        hold_days=hold, signal_days=int(t.date.nunique()), first=t.date.min(), last=t.date.max(),
-        universe_avg_ret=round(float(np.mean(base)), 4) if base else None,
-        overall=stats(ov) if len(ov) else None,
-        sector_leaders=stats(t[t.book == "sector_leaders"]) if (t.book == "sector_leaders").any() else None,
-        potential=stats(t[t.book == "potential"]) if (t.book == "potential").any() else None,
+        hold_days=hold, signal_days=len(cand), first=f"{pd.Timestamp(cand[0]):%Y-%m-%d}",
+        last=f"{pd.Timestamp(cand[-1]):%Y-%m-%d}", cost_pct=COST * 100, slippage_pct=args.slippage_pct,
+        universe_avg_ret=round(uni, 4) if uni is not None else None,
+        universe_net_ret=round((1 + uni) / (1 + slip) - 1 - COST, 4) if uni is not None else None,
+        overall_v1=book("v1"), overall=book("overall"), sector_leaders=book("sector_leaders"),
+        potential={str(h): book(f"potential_{h}") for h in (hold, *POT_HOLDS)},
         by_type={k: stats(g) for k, g in ov.groupby("type")},
         recent=json.loads(ov.sort_values("date").tail(25).round(4).to_json(orient="records")),
         note="Walk-forward on cached bhavcopy: each past day re-scored using only data up to that day; entry = next open; "
              "exit at stop, T2 (2.5R) or after hold days. Bulk/block deals are not in the backtest (no history). "
+             "v2 rules were chosen after seeing this window, so its v2 result is in-sample. "
              "Past results do not guarantee future results.")
 
 
@@ -519,10 +596,14 @@ def run(args):
     # shrink to liquid names once (keeps backtest fast)
     last = hist[hist.date > asof - pd.Timedelta(days=30)].groupby("symbol").agg(t=("turnover_cr", "mean"), p=("close", "last"))
     keep = last[(last.t >= args.min_turnover_cr) & (last.p >= args.min_price)].index
+    full_hist = hist          # backtest filters liquidity day by day, never by today's survivors
     hist = hist[hist.symbol.isin(keep)]
 
     df, secs, top_sectors = build(hist, sec, args, deals)
-    plans = df.apply(lambda r: trade_plan(r, args.capital, args.risk_pct), axis=1, result_type="expand")
+    breadth = breadth_of(df)
+    regime = regime_of(breadth)
+    size_mult = 0.5 if regime == "CHOPPY" else 1.0
+    plans = df.apply(lambda r: trade_plan(r, args.account, args.max_risk_pct, size_mult), axis=1, result_type="expand")
     df = pd.concat([df, plans], axis=1)
 
     cols = ["symbol", "sector", "sector_status", "close", "ret1", "ret5", "ret21", "rsi", "atr_pct",
@@ -562,13 +643,14 @@ def run(args):
     prev = None
     try: prev = json.loads((out / 'latest.json').read_text())['meta']['asof']
     except Exception: pass
-    bt = None if args.no_backtest else backtest(hist, sec, args)
+    bt = None if args.no_backtest else backtest(full_hist, sec, args)
 
     mkt = dict(
         asof=f"{asof:%Y-%m-%d}", generated=datetime.now(IST).strftime("%Y-%m-%d %H:%M IST"),
         universe=int(len(df)), advancers=int((df.ret1 > 0).sum()), decliners=int((df.ret1 < 0).sum()),
         pct_above_ema50=round(float(df.above50.mean()) * 100, 1), top_sectors=top_sectors,
-        demo=bool(args.demo), capital=args.capital, risk_pct=args.risk_pct,
+        demo=bool(args.demo), account=args.account, max_risk_pct=args.max_risk_pct, regime=regime,
+        size_mult=size_mult,
         deals_used=int(len(deals)) if deals is not None else 0,
         sessions=int(hist.date.nunique()), new_session=(prev != f"{asof:%Y-%m-%d}"), warnings=WARN[:8],
     )
@@ -593,10 +675,13 @@ def run(args):
     print(f"Top sectors: {top_sectors}")
     print("Potential (low, turning):", [(r["symbol"], r["potential_score"]) for r in potential_top5], "| confirmed", int(df.is_potential.sum()), "early", int((df.potential_pool & ~df.is_potential).sum()))
     print("Top 5 overall:", [(r["symbol"], r["pick_type"]) for r in top5_overall])
-    if bt and bt["overall"]:
-        o = bt["overall"]
-        print(f"Backtest {bt['first']}..{bt['last']} hold {bt['hold_days']}d: n={o['trades']} win={o['win_rate']:.0%} "
-              f"avg={o['avg_ret']:.2%} avgR={o['avg_r']} vs universe {bt['universe_avg_ret']:.2%}")
+    if bt:
+        rows = {"Before (v1)": bt["overall_v1"], "After (v2)": bt["overall"],
+                **{f"Potential {h}d": v for h, v in bt["potential"].items()}}
+        table = pd.DataFrame({k: v for k, v in rows.items() if v}).T
+        table.to_csv(out / "backtest_compare.csv", index_label="book")
+        print(f"Backtest {bt['first']}..{bt['last']} (net of {bt['cost_pct']:.2f}% cost, {bt['slippage_pct']}% slippage)")
+        print(table[["trades", "days", "win_rate", "gross_ret", "avg_ret", "avg_r", "profit_factor", "max_dd"]].to_string())
     print(f"Whales {len(payload['whales'])} | Hype {len(payload['hype'])} | Safe {len(payload['safe'])} | "
           f"Swing {len(payload['swing'])}  -> {out/'latest.json'}")
 
@@ -607,8 +692,9 @@ if __name__ == "__main__":
     ap.add_argument("--cache", default="data")
     ap.add_argument("--out", default="out")
     ap.add_argument("--sectors", default="sectors.csv")
-    ap.add_argument("--capital", type=float, default=500000)
-    ap.add_argument("--risk-pct", type=float, default=1.0, help="%% of capital risked per trade")
+    ap.add_argument("--account", "--capital", type=float, default=16000, help="account size in rupees")
+    ap.add_argument("--max-risk-pct", "--risk-pct", type=float, default=1.5, help="%% of account risked per trade")
+    ap.add_argument("--slippage-pct", type=float, default=0.10, help="worse fill on next-day open entry, %%")
     ap.add_argument("--min-price", type=float, default=20)
     ap.add_argument("--min-turnover-cr", type=float, default=2.0)
     ap.add_argument("--hold", type=int, default=10, help="backtest max holding sessions")

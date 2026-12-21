@@ -18,7 +18,7 @@ backtests the rules on past data, and commits `public/latest.json` + `public/ind
 
 ## Local
 `pip install -r requirements.txt` · `python nse_scanner.py` (live) · `python nse_scanner.py --demo` (offline test)
-Flags: `--capital`, `--risk-pct`, `--hold`, `--bt-days`, `--no-backtest`, `--no-deals`.
+Flags: `--account` (16000), `--max-risk-pct` (1.5), `--slippage-pct` (0.10), `--hold`, `--bt-days`, `--no-backtest`, `--no-deals`.
 
 ## Notes
 - "Whale" is inferred from volume/delivery/trade-size footprints plus bulk/block deals; NSE only serves the latest day's
