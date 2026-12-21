@@ -1,0 +1,9 @@
+{
+  "framework": null,
+  "buildCommand": "",
+  "installCommand": "",
+  "outputDirectory": "public",
+  "headers": [
+    { "source": "/latest.json", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ]
+}
