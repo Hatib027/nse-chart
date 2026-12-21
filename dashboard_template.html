@@ -123,7 +123,7 @@ function runProgress(job,firstRun){
 }
 function drawRun(){
  const el=$('#run'); if(!RUN){el.innerHTML='';return}
- if(RUN.err){el.innerHTML=`<div class="card sub">Bot run status unavailable (${RUN.err}). The repo must be public for live status; check GitHub → Actions.</div>`;return}
+ if(RUN.err){el.innerHTML=`<div class="card sub">Bot run status unavailable (${RUN.err}). Check GitHub → Actions meanwhile.</div>`;return}
  const r=RUN.run, j=RUN.job, live=r.status!=='completed', t0=new Date(r.run_started_at||r.created_at);
  const el_s=(live?Date.now():new Date(r.updated_at))-t0;
  if(live){const p=runProgress(j,RUN.first), eta=Math.max(0,(RUN.first?540:200)-el_s/1000);
@@ -137,15 +137,24 @@ function drawRun(){
   el.innerHTML=`<div class="card" style="border-left:5px solid var(--r);padding:10px 14px"><b style="color:var(--r)">✖ Bot run #${r.run_number} ${r.conclusion}</b> after ${fmtDur(el_s/1000)}<div class="sub">Cause: ${f?'failed at step “'+f.name.replace(/^Run /,'')+'”':'run was '+r.conclusion+' (see logs)'}${f&&/nse_scanner/.test(f.name)?' — usually NSE blocked or had no data (HTTP 403/404), or workflow permission missing':''}${f&&/Commit/.test(f.name)?' — set Settings → Actions → General → Workflow permissions = Read and write':''} · <a href="${r.html_url}" target="_blank">open logs</a></div></div>`;
  }
 }
+let runEtag=null;
 async function pollRun(){
+ clearTimeout(runTimer);
  try{
-  const a=await fetch(`https://api.github.com/repos/${REPO}/actions/runs?per_page=1`);
-  if(!a.ok)throw new Error('HTTP '+a.status);
-  const r=(await a.json()).workflow_runs[0];
-  if(!r){RUN={err:'no run yet — push the code or click Run workflow'};drawRun();return}
-  let job=null; try{const jr=await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${r.id}/jobs`);job=(await jr.json()).jobs[0]}catch(e){}
+  const a=await fetch(`https://api.github.com/repos/${REPO}/actions/runs?per_page=1`,{headers:runEtag?{'If-None-Match':runEtag}:{}});   // 304 replies are free (not rate-limited)
+  if(a.status===403||a.status===429){
+   const reset=+a.headers.get('x-ratelimit-reset')||0, wait=reset?Math.max(30,reset-Date.now()/1000):600;
+   RUN={err:`GitHub API rate limit reached (60 requests/hour per IP) — retrying automatically at ${new Date(Date.now()+wait*1000).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST. Open GitHub → Actions for live status now`};
+   drawRun();runTimer=setTimeout(pollRun,wait*1000+2000);return}
+  if(a.status===404)throw new Error('HTTP 404 — repo is private or name wrong ('+REPO+')');
+  let r;
+  if(a.status===304&&RUN&&RUN.run)r=RUN.run;
+  else{if(!a.ok)throw new Error('HTTP '+a.status);runEtag=a.headers.get('etag');r=(await a.json()).workflow_runs[0]}
+  if(!r){RUN={err:'no bot run yet — push the code or click Run workflow on GitHub'};drawRun();runTimer=setTimeout(pollRun,120000);return}
+  let job=RUN&&RUN.job&&RUN.run&&RUN.run.id===r.id&&r.status==='completed'?RUN.job:null;
+  if(!job){try{const jr=await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${r.id}/jobs`);if(jr.ok)job=(await jr.json()).jobs[0]}catch(e){}}
   RUN={run:r,job,first:!!(D&&D.meta&&D.meta.demo)}; drawRun();
-  clearTimeout(runTimer); runTimer=setTimeout(pollRun,r.status==='completed'?180000:15000);
+  runTimer=setTimeout(pollRun,r.status==='completed'?300000:30000);
  }catch(e){RUN={err:String(e.message||e)};drawRun();runTimer=setTimeout(pollRun,300000)}
 }
 setInterval(()=>{if(RUN&&RUN.run&&RUN.run.status!=='completed')drawRun()},1000);
