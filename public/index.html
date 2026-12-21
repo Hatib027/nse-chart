@@ -30,6 +30,7 @@ input[type=file],input[type=text]{font:inherit;color:var(--tx);background:var(--
 </style></head><body><div class="wrap">
 <header><div><h1>NSE Swing Dashboard</h1><div class="sub" id="sub"></div></div>
 <div class="sub">Auto-updated every trading evening — nothing to upload.</div></header>
+<div id="run"></div>
 <div id="status"></div>
 <div id="banner"></div>
 <div class="kpis" id="kpis"></div>
@@ -102,4 +103,45 @@ function render(){
 }
 fetch('latest.json').then(r=>r.ok?r.json():null).then(j=>{if(j){D=j;render()}}).catch(()=>{});
 render();
+// ───── live bot-run tracker (GitHub Actions API, no login needed for public repos) ─────
+const REPO='Hatib027/nse-swing';
+let RUN=null, runTimer=null;
+const fmtDur=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function runProgress(job,firstRun){
+ const steps=(job&&job.steps)||[]; if(!steps.length)return {pct:3,step:'starting',n:0,total:0};
+ const w=s=>/nse_scanner/.test(s.name)?70:3, est=firstRun?480:150, tot=steps.reduce((a,s)=>a+w(s),0);
+ let done=0,cur=null;
+ for(const s of steps){ if(s.status==='completed')done+=w(s); else if(s.status==='in_progress'){cur=s;
+   const el=s.started_at?(Date.now()-new Date(s.started_at))/1000:0; done+=w(s)*Math.min(el/(/nse_scanner/.test(s.name)?est:10),.95)} }
+ return {pct:Math.min(99,Math.round(100*done/tot)),step:cur?cur.name.replace(/^Run /,''):'finishing',n:steps.filter(s=>s.status==='completed').length,total:steps.length};
+}
+function drawRun(){
+ const el=$('#run'); if(!RUN){el.innerHTML='';return}
+ if(RUN.err){el.innerHTML=`<div class="card sub">Bot run status unavailable (${RUN.err}). The repo must be public for live status; check GitHub → Actions.</div>`;return}
+ const r=RUN.run, j=RUN.job, live=r.status!=='completed', t0=new Date(r.run_started_at||r.created_at);
+ const el_s=(live?Date.now():new Date(r.updated_at))-t0;
+ if(live){const p=runProgress(j,RUN.first), eta=Math.max(0,(RUN.first?540:200)-el_s/1000);
+  el.innerHTML=`<div class="card" style="border-left:5px solid var(--b);padding:10px 14px"><b style="color:var(--b)">⟳ Bot ${r.status==='queued'?'queued':'running'}</b> &nbsp;run #${r.run_number} (${r.event==='push'?'started by push':r.event==='schedule'?'scheduled':'manual'}) · step ${p.n}/${p.total}: <i>${p.step}</i>
+   <div class="bar" style="height:12px;margin:8px 0"><i style="width:${p.pct}%;background:var(--b)"></i></div>
+   <div class="sub">${p.pct}% · elapsed ${fmtDur(el_s/1000)} · ~${eta>5?fmtDur(eta)+' left':'almost done'} (${RUN.first?'first run downloads ~230 days of data, ~5–10 min':'daily runs take ~3 min'}) · <a href="${r.html_url}" target="_blank">live logs</a></div></div>`;
+ } else if(r.conclusion==='success'){
+  el.innerHTML=`<div class="sub" style="margin-bottom:10px">Last bot run #${r.run_number}: ✔ succeeded in ${fmtDur(el_s/1000)} · ${new Date(r.updated_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST · <a href="${r.html_url}" target="_blank">logs</a></div>`;
+ } else {
+  const f=j&&(j.steps||[]).find(s=>s.conclusion==='failure');
+  el.innerHTML=`<div class="card" style="border-left:5px solid var(--r);padding:10px 14px"><b style="color:var(--r)">✖ Bot run #${r.run_number} ${r.conclusion}</b> after ${fmtDur(el_s/1000)}<div class="sub">Cause: ${f?'failed at step “'+f.name.replace(/^Run /,'')+'”':'run was '+r.conclusion+' (see logs)'}${f&&/nse_scanner/.test(f.name)?' — usually NSE blocked or had no data (HTTP 403/404), or workflow permission missing':''}${f&&/Commit/.test(f.name)?' — set Settings → Actions → General → Workflow permissions = Read and write':''} · <a href="${r.html_url}" target="_blank">open logs</a></div></div>`;
+ }
+}
+async function pollRun(){
+ try{
+  const a=await fetch(`https://api.github.com/repos/${REPO}/actions/runs?per_page=1`);
+  if(!a.ok)throw new Error('HTTP '+a.status);
+  const r=(await a.json()).workflow_runs[0];
+  if(!r){RUN={err:'no run yet — push the code or click Run workflow'};drawRun();return}
+  let job=null; try{const jr=await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${r.id}/jobs`);job=(await jr.json()).jobs[0]}catch(e){}
+  RUN={run:r,job,first:!!(D&&D.meta&&D.meta.demo)}; drawRun();
+  clearTimeout(runTimer); runTimer=setTimeout(pollRun,r.status==='completed'?180000:15000);
+ }catch(e){RUN={err:String(e.message||e)};drawRun();runTimer=setTimeout(pollRun,300000)}
+}
+setInterval(()=>{if(RUN&&RUN.run&&RUN.run.status!=='completed')drawRun()},1000);
+if(typeof window!=='undefined'&&location.protocol.startsWith('http'))pollRun();
 </script></body></html>
