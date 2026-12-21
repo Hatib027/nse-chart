@@ -303,6 +303,12 @@ def score(df: pd.DataFrame) -> pd.DataFrame:
                           (df.whale | (df.vol_ratio >= 1.3) | (df.acc_days10 >= 2)) &
                           ~df.hype & (df.deliv_per >= 35) & (df.atr_pct <= 0.05) & (df.turnover_cr >= 3) &
                           (df.ret1 < 0.10) & (df.potential_score >= 45))
+    # EARLY tier (relaxed) so the list is never empty: still low, base forming, buyers not yet confirmed
+    loose = ((df.range_pos <= 0.50) & (df.drawdown >= 0.10) & df.rsi.between(28, 62) & (df.rsi_chg3 > -1) &
+             (df.close > df.ema5 * 0.985) & ~df.hype & (df.deliv_per >= 30) & (df.atr_pct <= 0.06) &
+             (df.turnover_cr >= 2) & (df.ret1 < 0.10) & (df.potential_score >= 25))
+    df["potential_pool"] = df.is_potential | loose
+    df["potential_tier"] = np.where(df.is_potential, "CONFIRMED", np.where(loose, "EARLY", ""))
     return df
 
 
@@ -399,7 +405,8 @@ def pick_overall(df, n=5, per_sector=2):
 
 
 def pick_potential(df, n=5, per_sector=2):
-    pool = df[df.is_potential].sort_values("potential_score", ascending=False)
+    pool = df[df.potential_pool].assign(_k=lambda x: x.potential_score + 100 * x.is_potential)
+    pool = pool.sort_values("_k", ascending=False)
     picks, cnt = [], {}
     for idx, r in pool.iterrows():
         if cnt.get(r.sector, 0) >= per_sector and r.sector != "Other":
@@ -520,7 +527,7 @@ def run(args):
 
     cols = ["symbol", "sector", "sector_status", "close", "ret1", "ret5", "ret21", "rsi", "atr_pct",
             "vol_ratio", "deliv_per", "deliv_ratio", "ats_ratio", "acc_days10", "turnover_cr", "deal_net_cr",
-            "whale_score", "hype_score", "potential_score", "is_potential", "range_pos", "drawdown", "rsi_chg3", "trend_score", "safety_score", "safety_flags", "composite",
+            "whale_score", "hype_score", "potential_score", "is_potential", "potential_tier", "range_pos", "drawdown", "rsi_chg3", "trend_score", "safety_score", "safety_flags", "composite",
             "whale", "hype", "is_safe", "is_swing", "entry", "stop", "t1", "t2", "t3", "risk_pct", "qty",
             "capital_used", "pick_type", "rank_in_sector"]
     rec = lambda d: json.loads(d[cols].round(4).to_json(orient="records"))
@@ -535,7 +542,8 @@ def run(args):
         df.loc[i, "pick_type"] = "REVERSAL"
     pot_rows = []
     for sec_name in df.sector.unique():
-        d = df[(df.sector == sec_name) & df.is_potential].sort_values("potential_score", ascending=False).head(5)
+        d = df[(df.sector == sec_name) & df.potential_pool].assign(_k=lambda x: x.potential_score + 100 * x.is_potential)
+        d = d.sort_values("_k", ascending=False).head(5)
         for k, idx in enumerate(d.index, 1):
             pot_rows.append(idx); df.loc[idx, "rank_in_sector"] = k
     potential_top5 = rec(df.loc[pot_picks]) if pot_picks else []
@@ -568,7 +576,7 @@ def run(args):
         meta=mkt,
         sectors=json.loads(secs.reset_index().round(4).to_json(orient="records")),
         top5_overall=top5_overall, top5=top5, by_sector=by_sector,
-        potential_top5=potential_top5, potential=top(df.is_potential, "potential_score", 30),
+        potential_top5=potential_top5, potential=rec(df[df.potential_pool].assign(_k=lambda x: x.potential_score + 100 * x.is_potential).sort_values("_k", ascending=False).head(40)),
         potential_by_sector=potential_by_sector,
         whales=top(df.whale, "whale_score", 25),
         hype=top(df.hype, "hype_score", 20),
@@ -583,7 +591,7 @@ def run(args):
     for k in ("top5_overall", "potential_top5", "potential_by_sector", "top5", "by_sector", "whales", "hype", "safe", "swing"):
         pd.DataFrame(payload[k]).to_csv(out / f"{k}.csv", index=False)
     print(f"Top sectors: {top_sectors}")
-    print("Potential (low, turning):", [(r["symbol"], r["potential_score"]) for r in potential_top5], "| total", int(df.is_potential.sum()))
+    print("Potential (low, turning):", [(r["symbol"], r["potential_score"]) for r in potential_top5], "| confirmed", int(df.is_potential.sum()), "early", int((df.potential_pool & ~df.is_potential).sum()))
     print("Top 5 overall:", [(r["symbol"], r["pick_type"]) for r in top5_overall])
     if bt and bt["overall"]:
         o = bt["overall"]
