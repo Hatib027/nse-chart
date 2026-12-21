@@ -109,7 +109,7 @@ function drawHistory(m){
  const log=m.run_log||[];
  $('#hist').innerHTML=log.length?'<table><tr><th class="l">Checked (IST)</th><th class="l">Result</th><th>Data shown</th></tr>'+log.map(x=>`<tr><td class="l">${x.time}</td><td class="l">${STATUS[x.status]||x.status}</td><td>${x.asof}</td></tr>`).join('')+'</table>':'<p class="sub">History starts with the next bot run.</p>';
 }
-const WF=`https://github.com/${REPO}/actions/workflows/daily.yml`;
+const WF='https://github.com/Hatib027/nse-swing/actions/workflows/daily.yml';
 const say=t=>$('#runmsg').innerHTML=t+` <a href="${WF}" target="_blank" rel="noopener" style="color:var(--b)">Open on GitHub</a>`;
 function forgetToken(){try{localStorage.removeItem('ghtoken')}catch(e){} say('Token removed from this browser.')}
 async function runBot(){
