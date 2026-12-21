@@ -25,23 +25,26 @@ th:first-child,td:first-child,th.l,td.l{text-align:left}th{color:var(--mu);font-
 .LEADING{background:#d9f3e4;color:#0b6b3a}.IMPROVING{background:#dbe8ff;color:#1c4fb8}.WEAKENING{background:#fdecc4;color:#8a5b00}.LAGGING{background:#fbdcd9;color:#9b241c}
 .bar{height:8px;border-radius:4px;background:var(--bd);position:relative;min-width:90px}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
 .sec{display:grid;grid-template-columns:130px 1fr 90px;gap:8px;align-items:center;margin:5px 0}
+.run{display:inline-block;margin-left:8px;padding:6px 12px;border-radius:999px;background:var(--b);color:#fff;text-decoration:none;font-weight:600}
 .foot{color:var(--mu);font-size:11px;margin-top:10px}
 tr.zero td{opacity:.45}.size{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.size input[type=number]{width:100px}.size .sub{width:100%}
 .off{border:2px solid var(--r);border-radius:10px;padding:14px;margin-bottom:14px;color:var(--r);font-size:18px;font-weight:700}
 input[type=number],input[type=file],input[type=text]{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:4px 6px}
 </style></head><body><div class="wrap">
 <header><div><h1>NSE Swing Dashboard</h1><div class="sub" id="sub"></div></div>
-<div class="sub">Auto-updated every trading evening — nothing to upload.</div></header>
+<div class="sub">Auto-updated every trading evening. <a class="run" href="https://github.com/Hatib027/nse-swing/actions/workflows/daily.yml" target="_blank" rel="noopener">▶ Run bot now</a></div></header>
 <div id="run"></div>
 <div id="status"></div>
 <div id="banner"></div>
 <div id="regime"></div>
+<div id="nodata"></div>
 <div class="card size"><label>Account Size ₹ <input type="number" id="acct" min="1000" step="1000"></label>
 <label>Max Risk per Trade % <input type="number" id="risk" min="0.1" max="5" step="0.1"></label>
 <label><input type="checkbox" id="hide0"> Hide Qty 0</label><div class="sub" id="sizenote"></div></div>
 <div class="kpis" id="kpis"></div>
 <div class="card"><h2>Sector momentum (last ~1 month)</h2><p class="d">Score blends 21-day return, 5-day return, % stocks above 50-EMA and money-flow. Under each sector: its top 5 stocks (hover for buy / stop / target).</p><div id="sectors"></div></div>
 <div class="card" id="bt"></div>
+<div class="card"><h2>Run history</h2><div class="scroll" id="hist"></div><div class="scroll" id="actions"></div></div>
 <div class="card"><div class="tabs" id="tabs"></div><h2 id="th"></h2><p class="d" id="td"></p><div class="scroll"><table id="tbl"></table></div>
 <div class="foot">Whale = inferred from volume spike + delivery spike + large average trade size + accumulation days (not identities). Hype = price/volume frenzy with low delivery. Targets are rule-based from ATR and recent swing low (stop = tighter of 1.5×ATR or 10-day low); T1/T2/T3 = 1.5R / 2.5R / 4R. Not investment advice.</div></div>
 </div>
@@ -80,14 +83,14 @@ function botStatus(m){
  const a=new Date(m.asof+'T00:00:00Z'); let lag=0;
  const cutoff=now.getUTCHours()>=19?0:1;
  for(let d=new Date(a.getTime()+864e5);d<=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()-cutoff));d=new Date(d.getTime()+864e5))if(d.getUTCDay()%6)lag++;
- const sch=[[18,0],[18,45],[20,15],[22,0]]; let nx=null;
+ const sch=[[18,7],[18,37],[19,17],[20,23],[22,11]]; let nx=null;
  for(let k=0;k<8&&!nx;k++){const day=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+k));if(day.getUTCDay()%6==0)continue;
   for(const [h,mi] of sch){const c=new Date(day.getTime()+h*36e5+mi*6e4);if(c>now){nx=c;break}}}
  const next=nx?`${nx.getUTCDate()}-${nx.toLocaleString('en',{month:'short',timeZone:'UTC'})} ${pad(nx.getUTCHours())}:${pad(nx.getUTCMinutes())} IST`:'';
  const w=(m.warnings||[]).length?` · ⚠ ${m.warnings.length} warning(s): ${m.warnings[0]}`:'';
  const info=`Last run ${m.generated} · ${m.sessions} sessions loaded · ${m.deals_used} bulk/block deals${w} · next run ${next}`;
  if(lag===0)return ['#0f9d58','LIVE · up to date','Latest session '+m.asof+(m.new_session?' (new today)':''),info];
- if(lag===1)return ['#e8a100','WAITING','Latest NSE session not published/processed yet — bot retries until 22:00 IST',info];
+ if(lag===1)return ['#e8a100','WAITING','Latest NSE session not published/processed yet — bot retries until 22:11 IST',info];
  return ['#d93025','STALE · '+lag+' sessions behind','Bot may be failing (or market holidays). Check GitHub → Actions.',info];
 }
 let tab='potential_top5', sortKey=null, sortDir=-1;
@@ -99,8 +102,19 @@ function qtyOf(r){const buy=r.entry??r.close, d=buy-r.stop, half=regimeOf(D.meta
  return d>0?Math.floor(Math.min(acct()*risk()/100*half/d, acct()*.30/buy)):0}
 for(const [id,f] of [['acct',v=>ACCT=+v],['risk',v=>RISK=+v]])$('#'+id).onchange=e=>{const v=Math.max(0,+e.target.value);f(v);save(id,v);render()};
 $('#hide0').onchange=e=>{HIDE=e.target.checked;save('hide0',HIDE?'1':'0');render()};
+const STATUS={published:'✔ Today’s data published',not_published:'⏳ Not published by NSE (or market holiday)',download_failed:'✖ Download failed',no_session:'Weekend, no session'};
+function drawHistory(m){
+ const today=new Date(Date.now()+19800000).toISOString().slice(0,10), s=m.today_status;
+ $('#nodata').innerHTML=m.run_date===today&&(s==='not_published'||s==='download_failed')?`<div class="banner"><b>${s==='download_failed'?'Today’s NSE data could not be downloaded.':'Today’s data is not published by NSE yet (or it is a market holiday).'}</b> Showing the last available session: ${m.asof}. Last checked ${m.generated}.</div>`:'';
+ const log=m.run_log||[];
+ $('#hist').innerHTML=log.length?'<table><tr><th class="l">Checked (IST)</th><th class="l">Result</th><th>Data shown</th></tr>'+log.map(x=>`<tr><td class="l">${x.time}</td><td class="l">${STATUS[x.status]||x.status}</td><td>${x.asof}</td></tr>`).join('')+'</table>':'<p class="sub">History starts with the next bot run.</p>';
+}
+function drawActions(list){
+ $('#actions').innerHTML='<table><tr><th class="l">GitHub Actions run</th><th class="l">Started (IST)</th><th class="l">Trigger</th><th class="l">Result</th></tr>'+list.map(r=>`<tr><td class="l"><a href="${r.html_url}" target="_blank" rel="noopener" style="color:var(--b)">#${r.run_number}</a></td><td class="l">${new Date(r.run_started_at||r.created_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</td><td class="l">${r.event==='workflow_dispatch'?'manual':r.event}</td><td class="l ${r.conclusion==='failure'?'dn':''}">${r.conclusion||r.status}</td></tr>`).join('')+'</table>';
+}
 function render(){
  const m=D.meta, reg=regimeOf(m.pct_above_ema50);
+ drawHistory(m);
  $('#acct').value=acct();$('#risk').value=risk();$('#hide0').checked=HIDE;
  $('#sizenote').textContent=`Qty = the smaller of (risk ₹ ÷ (buy − stop)) and (30% of account ÷ buy), rounded down. Max risk per trade now ₹${Math.floor(acct()*risk()/100*(reg==='CHOPPY'?.5:1))}${reg==='CHOPPY'?' (0.5R, choppy market)':''}. Qty 0 = too expensive or stop too wide.`;
  $('#regime').innerHTML=reg==='RISK_OFF'?`<div class="off">⛔ Risk-Off / Cash Mode — only ${m.pct_above_ema50}% of stocks are above their 50-EMA (below 40%). No Top 5 picks.</div>`:
@@ -160,7 +174,7 @@ let runEtag=null;
 async function pollRun(){
  clearTimeout(runTimer);
  try{
-  const a=await fetch(`https://api.github.com/repos/${REPO}/actions/runs?per_page=1`,{headers:runEtag?{'If-None-Match':runEtag}:{}});   // 304 replies are free (not rate-limited)
+  const a=await fetch(`https://api.github.com/repos/${REPO}/actions/runs?per_page=10`,{headers:runEtag?{'If-None-Match':runEtag}:{}});   // 304 replies are free (not rate-limited)
   if(a.status===403||a.status===429){
    const reset=+a.headers.get('x-ratelimit-reset')||0, wait=reset?Math.max(30,reset-Date.now()/1000):600;
    RUN={err:`GitHub API rate limit reached (60 requests/hour per IP) — retrying automatically at ${new Date(Date.now()+wait*1000).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST. Open GitHub → Actions for live status now`};
@@ -168,7 +182,7 @@ async function pollRun(){
   if(a.status===404)throw new Error('HTTP 404 — repo is private or name wrong ('+REPO+')');
   let r;
   if(a.status===304&&RUN&&RUN.run)r=RUN.run;
-  else{if(!a.ok)throw new Error('HTTP '+a.status);runEtag=a.headers.get('etag');r=(await a.json()).workflow_runs[0]}
+  else{if(!a.ok)throw new Error('HTTP '+a.status);runEtag=a.headers.get('etag');const all=(await a.json()).workflow_runs;drawActions(all);r=all[0]}
   if(!r){RUN={err:'no bot run yet — push the code or click Run workflow on GitHub'};drawRun();runTimer=setTimeout(pollRun,120000);return}
   let job=RUN&&RUN.job&&RUN.run&&RUN.run.id===r.id&&r.status==='completed'?RUN.job:null;
   if(!job){try{const jr=await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${r.id}/jobs`);if(jr.ok)job=(await jr.json()).jobs[0]}catch(e){}}

@@ -4,10 +4,11 @@ on:
     branches: [master, main]
     paths-ignore: ['public/**', 'README.md']
   schedule:
-    - cron: "30 12 * * 1-5"   # 18:00 IST
-    - cron: "15 13 * * 1-5"   # 18:45 IST (NSE usually publishes delivery data 18:00-19:00)
-    - cron: "45 14 * * 1-5"   # 20:15 IST retry
-    - cron: "30 16 * * 1-5"   # 22:00 IST final retry
+    - cron: "37 12 * * 1-5"   # 18:07 IST (off the busy :00/:30 minutes)
+    - cron: "7 13 * * 1-5"    # 18:37 IST
+    - cron: "47 13 * * 1-5"   # 19:17 IST
+    - cron: "53 14 * * 1-5"   # 20:23 IST
+    - cron: "41 16 * * 1-5"   # 22:11 IST final retry
   workflow_dispatch:
 permissions:
   contents: write
@@ -36,4 +37,5 @@ jobs:
           git add public sectors.csv
           git diff --cached --quiet && exit 0
           git commit -m "EOD scan $(date +%F)"
+          git pull --rebase -X theirs
           git push

@@ -620,7 +620,8 @@ def run(args):
         df.loc[i, "pick_type"] = kind_of(df.loc[i])
     pot_picks = pick_potential(df)
     for i in pot_picks:
-        df.loc[i, "pick_type"] = "REVERSAL"
+        if not df.loc[i, "pick_type"]:          # keep SWING/SAFE label on Top 5 picks
+            df.loc[i, "pick_type"] = "REVERSAL"
     pot_rows = []
     for sec_name in df.sector.unique():
         d = df[(df.sector == sec_name) & df.potential_pool].assign(_k=lambda x: x.potential_score + 100 * x.is_potential)
@@ -640,12 +641,27 @@ def run(args):
             if not df.loc[idx, "pick_type"]: df.loc[idx, "pick_type"] = kind_of(df.loc[idx])
     by_sector = rec(df.loc[rows]) if rows else []
 
-    prev = None
-    try: prev = json.loads((out / 'latest.json').read_text())['meta']['asof']
+    prev, run_log = None, []
+    try:
+        old = json.loads((out / 'latest.json').read_text())['meta']
+        prev, run_log = old['asof'], old.get('run_log', [])
     except Exception: pass
+    now = datetime.now(IST)
+    today_status = None
+    if not args.demo:
+        if asof.date() == now.date():
+            today_status = "published"
+        elif now.weekday() >= 5:
+            today_status = "no_session"
+        elif any(str(now.date()) in w for w in WARN):
+            today_status = "download_failed"
+        else:
+            today_status = "not_published"      # NSE 404: not uploaded yet, or market holiday
+        run_log = ([dict(time=f"{now:%Y-%m-%d %H:%M}", status=today_status, asof=f"{asof:%Y-%m-%d}")] + run_log)[:20]
     bt = None if args.no_backtest else backtest(full_hist, sec, args)
 
     mkt = dict(
+        run_date=f"{now:%Y-%m-%d}", today_status=today_status, run_log=run_log,
         asof=f"{asof:%Y-%m-%d}", generated=datetime.now(IST).strftime("%Y-%m-%d %H:%M IST"),
         universe=int(len(df)), advancers=int((df.ret1 > 0).sum()), decliners=int((df.ret1 < 0).sum()),
         pct_above_ema50=round(float(df.above50.mean()) * 100, 1), top_sectors=top_sectors,
