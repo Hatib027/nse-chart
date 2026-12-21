@@ -44,6 +44,13 @@ SECTOR_LISTS = {
     "Consumer Durables": "ind_niftyconsumerdurableslist.csv", "Oil & Gas": "ind_niftyoilgaslist.csv",
 }
 MIN_HISTORY = 50
+WARN = []
+
+
+def warn(msg):
+    WARN.append(msg.strip()[:160]); print(msg, file=sys.stderr)
+
+
 IST = timezone(timedelta(hours=5, minutes=30))   # NSE time; CI runners are UTC, so never trust the local clock
 
 
@@ -102,9 +109,9 @@ def load_history(cache: Path, end: date, calendar_days=330, polite_sleep=0.6, of
                         if d != end:            # today's file may simply not be out yet
                             none.write_text("holiday")
                     else:
-                        print(f"  ! {d} HTTP {e.code}", file=sys.stderr)
+                        warn(f"  ! {d} HTTP {e.code}")
                 except Exception as e:
-                    print(f"  ! {d} {e}", file=sys.stderr)
+                    warn(f"  ! {d} {e}")
         d -= timedelta(days=1)
     if not frames:
         sys.exit("No bhavcopy data loaded. Check network / NSE availability.")
@@ -121,7 +128,7 @@ def load_sectors(path: Path) -> pd.DataFrame:
                 t = pd.read_csv(io.BytesIO(raw))
                 rows += [(s.strip(), sec) for s in t["Symbol"]]
             except Exception as e:
-                print(f"  ! sector {sec}: {e}", file=sys.stderr)
+                warn(f"  ! sector {sec}: {e}")
         # first listing wins (a stock in 'Bank' and 'Fin Services' stays 'Bank')
         pd.DataFrame(rows, columns=["symbol", "sector"]).drop_duplicates("symbol").to_csv(path, index=False)
     return pd.read_csv(path)
@@ -154,7 +161,7 @@ def update_deals(cache: Path, today: date) -> None:
         try:
             t = _norm_deals(pd.read_csv(io.BytesIO(http_get(url)), skipinitialspace=True), kind, today)
         except Exception as e:
-            print(f"  ! {kind} deals: {e}", file=sys.stderr); continue
+            warn(f"  ! {kind} deals: {e}"); continue
         for day, g in t.groupby(t["date"].dt.date):
             g.to_csv(d / f"{day:%Y%m%d}_{kind}.csv", index=False)
 
@@ -184,6 +191,8 @@ def deal_summary(deals: pd.DataFrame) -> pd.DataFrame:
 
 # ───────────────────────── indicators ─────────────────────────
 def rsi(close: pd.Series, n=14) -> float:
+    if len(close) < 3:
+        return 50.0
     d = close.diff()
     up = d.clip(lower=0).ewm(alpha=1 / n, adjust=False).mean()
     dn = (-d.clip(upper=0)).ewm(alpha=1 / n, adjust=False).mean()
@@ -219,7 +228,15 @@ def features(sym: str, g: pd.DataFrame):
                (last10["deliv_per"] > avg_del)
     turn5, turn20 = g["turnover_cr"].iloc[-5:].mean(), g["turnover_cr"].iloc[-25:-5].mean()
     a = atr(g)
+    hi120, lo120 = float(g["high"].iloc[-120:].max()), float(g["low"].iloc[-120:].min())
+    rsi_now, rsi_3 = rsi(c), rsi(c.iloc[:-3])
     f = dict(
+        high120=hi120, low120=lo120,
+        range_pos=float((last["close"] - lo120) / (hi120 - lo120)) if hi120 > lo120 else 0.5,
+        drawdown=float(1 - last["close"] / hi120), rsi_chg3=rsi_now - rsi_3,
+        ema5=float(c.ewm(span=5, adjust=False).mean().iloc[-1]),
+        higher_low=bool(g["low"].iloc[-5:].min() >= g["low"].iloc[-15:-5].min()),
+        above_prev5_high=bool(last["close"] > g["high"].iloc[-6:-1].max()),
         symbol=sym, close=float(last["close"]),
         ret1=float(last["close"] / last["prev_close"] - 1) if last["prev_close"] else 0.0,
         ret5=float(c.iloc[-1] / c.iloc[-6] - 1), ret21=float(c.iloc[-1] / c.iloc[-22] - 1),
@@ -273,6 +290,19 @@ def score(df: pd.DataFrame) -> pd.DataFrame:
     })
     df["safety_score"] = (checks.mean(axis=1) * 100).round(0)
     df["safety_flags"] = checks.apply(lambda r: [k for k, v in r.items() if not v], axis=1)
+
+    # POTENTIAL / REVERSAL: stocks sitting LOW in their 6-month range that are starting to turn up with buyers showing up
+    p = (25 * ((0.45 - df.range_pos) / 0.40).clip(0, 1)                 # cheap vs own 120-day range
+         + 10 * ((df.drawdown - 0.10) / 0.25).clip(0, 1)                # has actually fallen from the high
+         + 15 * (df.rsi_chg3 / 8).clip(0, 1) * df.rsi.between(30, 58)   # momentum turning up from weak zone
+         + 10 * df.higher_low + 5 * df.above_prev5_high + 5 * (df.close > df.ema5)
+         + 30 * (df.whale_score / 60).clip(0, 1))                       # buyers / delivery / bulk deals
+    df["potential_score"] = p.round(1)
+    df["is_potential"] = ((df.range_pos <= 0.40) & (df.drawdown >= 0.15) & df.rsi.between(30, 58) &
+                          (df.rsi_chg3 > 0) & df.higher_low & (df.close > df.ema5) &
+                          (df.whale | (df.vol_ratio >= 1.3) | (df.acc_days10 >= 2)) &
+                          ~df.hype & (df.deliv_per >= 35) & (df.atr_pct <= 0.05) & (df.turnover_cr >= 3) &
+                          (df.ret1 < 0.10) & (df.potential_score >= 45))
     return df
 
 
@@ -338,6 +368,8 @@ def build(hist, sec, args, deals=None):
 
 
 def kind_of(r):
+    if r.get("is_potential", False) and not (r.is_swing or r.is_safe):
+        return "REVERSAL"
     return "SWING" if r.is_swing else "SAFE" if r.is_safe else "TREND"
 
 
@@ -359,6 +391,17 @@ def pick_overall(df, n=5, per_sector=2):
     pool["_rank"] = pool.composite + 8 * pool.is_swing + 4 * pool.is_safe
     picks, cnt = [], {}
     for idx, r in pool.sort_values("_rank", ascending=False).iterrows():
+        if cnt.get(r.sector, 0) >= per_sector and r.sector != "Other":
+            continue
+        picks.append(idx); cnt[r.sector] = cnt.get(r.sector, 0) + 1
+        if len(picks) == n: break
+    return picks
+
+
+def pick_potential(df, n=5, per_sector=2):
+    pool = df[df.is_potential].sort_values("potential_score", ascending=False)
+    picks, cnt = [], {}
+    for idx, r in pool.iterrows():
         if cnt.get(r.sector, 0) >= per_sector and r.sector != "Other":
             continue
         picks.append(idx); cnt[r.sector] = cnt.get(r.sector, 0) + 1
@@ -403,7 +446,7 @@ def backtest(hist, sec, args):
         try:
             df, secs, tops = build(hist[hist.date <= d], sec, args, deals=None)
         except Exception as e:
-            print(f"  ! backtest {d:%F}: {e}", file=sys.stderr); continue
+            warn(f"  ! backtest {d:%F}: {e}"); continue
         if df.empty: continue
         rets = []
         for x in df.symbol.head(400):                       # baseline: same entry/exit timing, every liquid stock
@@ -413,7 +456,7 @@ def backtest(hist, sec, args):
                 rets.append(c_[i + hold - 1] / o_[i] - 1)
         if rets:
             base.append(float(np.mean(rets)))
-        for book, idxs in (("overall", pick_overall(df)), ("sector_leaders", pick_sector_leaders(df, tops))):
+        for book, idxs in (("overall", pick_overall(df)), ("sector_leaders", pick_sector_leaders(df, tops)), ("potential", pick_potential(df))):
             for idx in idxs:
                 r = df.loc[idx]
                 res = simulate(arrs[r.symbol], d.to_datetime64(), trade_plan(r, args.capital, args.risk_pct), hold)
@@ -434,6 +477,7 @@ def backtest(hist, sec, args):
         universe_avg_ret=round(float(np.mean(base)), 4) if base else None,
         overall=stats(ov) if len(ov) else None,
         sector_leaders=stats(t[t.book == "sector_leaders"]) if (t.book == "sector_leaders").any() else None,
+        potential=stats(t[t.book == "potential"]) if (t.book == "potential").any() else None,
         by_type={k: stats(g) for k, g in ov.groupby("type")},
         recent=json.loads(ov.sort_values("date").tail(25).round(4).to_json(orient="records")),
         note="Walk-forward on cached bhavcopy: each past day re-scored using only data up to that day; entry = next open; "
@@ -476,7 +520,7 @@ def run(args):
 
     cols = ["symbol", "sector", "sector_status", "close", "ret1", "ret5", "ret21", "rsi", "atr_pct",
             "vol_ratio", "deliv_per", "deliv_ratio", "ats_ratio", "acc_days10", "turnover_cr", "deal_net_cr",
-            "whale_score", "hype_score", "trend_score", "safety_score", "safety_flags", "composite",
+            "whale_score", "hype_score", "potential_score", "is_potential", "range_pos", "drawdown", "rsi_chg3", "trend_score", "safety_score", "safety_flags", "composite",
             "whale", "hype", "is_safe", "is_swing", "entry", "stop", "t1", "t2", "t3", "risk_pct", "qty",
             "capital_used", "pick_type", "rank_in_sector"]
     rec = lambda d: json.loads(d[cols].round(4).to_json(orient="records"))
@@ -486,6 +530,16 @@ def run(args):
     overall_picks = pick_overall(df)
     for i in set(sector_picks) | set(overall_picks):
         df.loc[i, "pick_type"] = kind_of(df.loc[i])
+    pot_picks = pick_potential(df)
+    for i in pot_picks:
+        df.loc[i, "pick_type"] = "REVERSAL"
+    pot_rows = []
+    for sec_name in df.sector.unique():
+        d = df[(df.sector == sec_name) & df.is_potential].sort_values("potential_score", ascending=False).head(5)
+        for k, idx in enumerate(d.index, 1):
+            pot_rows.append(idx); df.loc[idx, "rank_in_sector"] = k
+    potential_top5 = rec(df.loc[pot_picks]) if pot_picks else []
+    potential_by_sector = rec(df.loc[pot_rows].sort_values(["sector", "rank_in_sector"])) if pot_rows else []
     top5 = rec(df.loc[sector_picks]) if sector_picks else []
     top5_overall = rec(df.loc[overall_picks]) if overall_picks else []
 
@@ -497,6 +551,9 @@ def run(args):
             if not df.loc[idx, "pick_type"]: df.loc[idx, "pick_type"] = kind_of(df.loc[idx])
     by_sector = rec(df.loc[rows]) if rows else []
 
+    prev = None
+    try: prev = json.loads((out / 'latest.json').read_text())['meta']['asof']
+    except Exception: pass
     bt = None if args.no_backtest else backtest(hist, sec, args)
 
     mkt = dict(
@@ -505,11 +562,14 @@ def run(args):
         pct_above_ema50=round(float(df.above50.mean()) * 100, 1), top_sectors=top_sectors,
         demo=bool(args.demo), capital=args.capital, risk_pct=args.risk_pct,
         deals_used=int(len(deals)) if deals is not None else 0,
+        sessions=int(hist.date.nunique()), new_session=(prev != f"{asof:%Y-%m-%d}"), warnings=WARN[:8],
     )
     payload = dict(
         meta=mkt,
         sectors=json.loads(secs.reset_index().round(4).to_json(orient="records")),
         top5_overall=top5_overall, top5=top5, by_sector=by_sector,
+        potential_top5=potential_top5, potential=top(df.is_potential, "potential_score", 30),
+        potential_by_sector=potential_by_sector,
         whales=top(df.whale, "whale_score", 25),
         hype=top(df.hype, "hype_score", 20),
         safe=top(df.is_safe, "composite", 25),
@@ -520,9 +580,10 @@ def run(args):
     (out / "latest.json").write_text(json.dumps(payload, indent=1))
     hdir = out / "history"; hdir.mkdir(exist_ok=True)
     (hdir / f"{asof:%Y%m%d}.json").write_text(json.dumps(dict(meta=mkt, top5_overall=top5_overall, top5=top5)))
-    for k in ("top5_overall", "top5", "by_sector", "whales", "hype", "safe", "swing"):
+    for k in ("top5_overall", "potential_top5", "potential_by_sector", "top5", "by_sector", "whales", "hype", "safe", "swing"):
         pd.DataFrame(payload[k]).to_csv(out / f"{k}.csv", index=False)
     print(f"Top sectors: {top_sectors}")
+    print("Potential (low, turning):", [(r["symbol"], r["potential_score"]) for r in potential_top5], "| total", int(df.is_potential.sum()))
     print("Top 5 overall:", [(r["symbol"], r["pick_type"]) for r in top5_overall])
     if bt and bt["overall"]:
         o = bt["overall"]

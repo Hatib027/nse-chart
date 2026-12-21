@@ -46,6 +46,12 @@ const cls=x=>x>=0?'up':'dn';
 const TABS={
  top5_overall:{t:'Top 5 overall',d:'Best 5 across the whole market (max 2 per sector): non-hype, trend ≥ 60, safety ≥ 66, ranked by composite with a bonus for swing/safe setups.',
   c:[['symbol','Stock','l'],['sector','Sector','l'],['pick_type','Type','l'],['entry','Buy near',n2],['stop','Stop loss',n2],['t1','Target 1',n2],['t2','Target 2',n2],['t3','Target 3',n2],['risk_pct','Risk %',n2],['qty','Qty',x=>x],['whale_score','Whale',x=>x],['composite','Score',x=>x]]},
+ potential_top5:{t:'Potential top 5 (low → turning up)',d:'Stocks still LOW in their 6-month range (≥15% below the high, bottom 40% of range) that have started turning: RSI rising from the weak zone, higher low, back above 5-EMA, plus buyer footprints (volume/delivery/bulk deals). Not hype, liquid. Stop = under recent low.',
+  c:[['symbol','Stock','l'],['sector','Sector','l'],['close','Buy near',n2],['drawdown','Below 6M high',x=>pct(x,0)],['range_pos','6M range pos',x=>pct(x,0)],['rsi','RSI',n2],['vol_ratio','Vol×',n2],['deliv_ratio','Deliv×',n2],['deal_net_cr','Bulk/block ₹Cr',x=>n2(x)],['stop','Stop loss',n2],['t1','Target 1',n2],['t2','Target 2',n2],['t3','Target 3',n2],['potential_score','Potential',x=>x]]},
+ potential_by_sector:{t:'Potential per sector',d:'Up to 5 low-zone reversal candidates in each sector — including weak sectors that may be bottoming.',
+  c:[['sector','Sector','l'],['rank_in_sector','#',x=>x]].concat([['symbol','Stock','l'],['sector','Sector','l'],['close','Buy near',n2],['drawdown','Below 6M high',x=>pct(x,0)],['range_pos','6M range pos',x=>pct(x,0)],['rsi','RSI',n2],['vol_ratio','Vol×',n2],['deliv_ratio','Deliv×',n2],['deal_net_cr','Bulk/block ₹Cr',x=>n2(x)],['stop','Stop loss',n2],['t1','Target 1',n2],['t2','Target 2',n2],['t3','Target 3',n2],['potential_score','Potential',x=>x]].slice(0))},
+ potential:{t:'All potential stocks',d:'Every stock passing the low-zone reversal screen today, best first.',
+  c:[['symbol','Stock','l'],['sector','Sector','l'],['close','Buy near',n2],['drawdown','Below 6M high',x=>pct(x,0)],['range_pos','6M range pos',x=>pct(x,0)],['rsi','RSI',n2],['vol_ratio','Vol×',n2],['deliv_ratio','Deliv×',n2],['deal_net_cr','Bulk/block ₹Cr',x=>n2(x)],['stop','Stop loss',n2],['t1','Target 1',n2],['t2','Target 2',n2],['t3','Target 3',n2],['potential_score','Potential',x=>x]]},
  top5:{t:'Sector leaders',d:'Best stock from each of the top-5 sectors: swing setup first, else safe trend, else best trend. Stop = tighter of 1.5×ATR / 10-day low.',
   c:[['symbol','Stock','l'],['sector','Sector','l'],['pick_type','Type','l'],['entry','Buy near',n2],['stop','Stop loss',n2],['t1','Target 1',n2],['t2','Target 2',n2],['t3','Target 3',n2],['risk_pct','Risk %',n2],['qty','Qty',x=>x],['composite','Score',x=>x]]},
  swing:{t:'Swing setups',d:'Trend + (whale or volume surge) + near 20-day breakout, not hype. Entry = close; qty uses your capital & risk %.',
@@ -78,7 +84,7 @@ function botStatus(m){
  if(lag===1)return ['#e8a100','WAITING','Latest NSE session not published/processed yet — bot retries until 22:00 IST',info];
  return ['#d93025','STALE · '+lag+' sessions behind','Bot may be failing (or market holidays). Check GitHub → Actions.',info];
 }
-let tab='top5_overall', sortKey=null, sortDir=-1;
+let tab='potential_top5', sortKey=null, sortDir=-1;
 function render(){
  const m=D.meta;
  $('#sub').textContent=`Data as of ${m.asof} (NSE EOD bhavcopy, ~6 PM IST) · generated ${m.generated} · capital ₹${m.capital.toLocaleString('en-IN')} · risk ${m.risk_pct}%/trade`;
@@ -94,12 +100,12 @@ function render(){
  {const [c,h,d,i]=botStatus(m);$('#status').innerHTML=`<div class="card" style="border-left:5px solid ${c};padding:10px 14px"><b style="color:${c}">● ${h}</b> &nbsp;${d}<div class="sub">${i}</div></div>`}
  const b=D.backtest;
  $('#bt').innerHTML=b&&b.overall?(()=>{const o=b.overall,l=b.sector_leaders,u=b.universe_avg_ret;const row=(n,x)=>x?`<tr><td class="l">${n}</td><td>${x.trades}</td><td>${pct(x.win_rate,0)}</td><td class="${cls(x.avg_ret)}">${pct(x.avg_ret,2)}</td><td>${x.avg_r}</td><td>${pct(x.t1_hit,0)}</td><td>${pct(x.stopped,0)}</td></tr>`:'';
-  return `<h2>Track record — how these rules did on past data</h2><p class="d">${b.signal_days} signal days (${b.first} → ${b.last}), ${b.hold_days}-session max hold. Buying every liquid stock the same way averaged <b class="${cls(u)}">${pct(u,2)}</b>. ${b.note}</p><table><tr><th class="l">Book</th><th>Trades</th><th>Win rate</th><th>Avg return</th><th>Avg R</th><th>T1 hit</th><th>Stopped out</th></tr>${row('Top 5 overall',o)}${row('Sector leaders',l)}${Object.entries(b.by_type||{}).map(([k,v])=>row('· '+k+' (overall)',v)).join('')}</table>`})():'';
+  return `<h2>Track record — how these rules did on past data</h2><p class="d">${b.signal_days} signal days (${b.first} → ${b.last}), ${b.hold_days}-session max hold. Buying every liquid stock the same way averaged <b class="${cls(u)}">${pct(u,2)}</b>. ${b.note}</p><table><tr><th class="l">Book</th><th>Trades</th><th>Win rate</th><th>Avg return</th><th>Avg R</th><th>T1 hit</th><th>Stopped out</th></tr>${row('Top 5 overall',o)}${row('Sector leaders',l)}${row('Potential (low → turning)',b.potential)}${Object.entries(b.by_type||{}).map(([k,v])=>row('· '+k+' (overall)',v)).join('')}</table>`})():'';
  $('#tabs').innerHTML=Object.keys(TABS).map(k=>`<button class="${k===tab?'on':''}" onclick="tab='${k}';sortKey=null;render()">${TABS[k].t} (${(D[k]||[]).length})</button>`).join('');
  const T=TABS[tab]; $('#th').textContent=T.t; $('#td').textContent=T.d;
  let rows=[...(D[tab]||[])]; if(sortKey)rows.sort((a,b)=>(a[sortKey]>b[sortKey]?1:-1)*sortDir);
  $('#tbl').innerHTML='<tr>'+T.c.map(c=>`<th class="${c[2]==='l'?'l':''}" onclick="sortKey='${c[0]}';sortDir=${sortKey===null?-1:-sortDir};render()">${c[1]}</th>`).join('')+'</tr>'+
-  (rows.length?rows.map(r=>'<tr>'+T.c.map(c=>{const f=typeof c[2]==='function'?c[2]:(x=>x);const v=r[c[0]];return `<td class="${c[2]==='l'?'l':''} ${c[3]==='c'?cls(v):''}">${c[2]==='l'?v:f(v)}</td>`}).join('')+'</tr>').join(''):'<tr><td colspan="12" class="l">No stocks matched today — that is a valid result.</td></tr>');
+  (rows.length?rows.map(r=>'<tr>'+T.c.map(c=>{const f=typeof c[2]==='function'?c[2]:(x=>x);const v=r[c[0]];return `<td class="${c[2]==='l'?'l':''} ${c[3]==='c'?cls(v):''}">${c[2]==='l'?v:f(v)}</td>`}).join('')+'</tr>').join(''):'<tr><td colspan="12" class="l">No stocks matched today — that is a valid result (a strict low-zone screen often returns few names).</td></tr>');
 }
 fetch('latest.json').then(r=>r.ok?r.json():null).then(j=>{if(j){D=j;render()}}).catch(()=>{});
 render();
