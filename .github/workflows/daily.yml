@@ -1,5 +1,8 @@
 name: nse-eod-sync
 on:
+  push:                       # INIT: runs the bot automatically on the first push (and any code change)
+    branches: [master, main]
+    paths-ignore: ['public/**', 'README.md']
   schedule:
     - cron: "30 12 * * 1-5"   # 18:00 IST
     - cron: "15 13 * * 1-5"   # 18:45 IST (NSE usually publishes delivery data 18:00-19:00)
