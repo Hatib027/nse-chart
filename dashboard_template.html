@@ -32,7 +32,7 @@ input[type=file],input[type=text]{font:inherit;color:var(--tx);background:var(--
 <div class="sub">Auto-updated every trading evening — nothing to upload.</div></header>
 <div id="banner"></div>
 <div class="kpis" id="kpis"></div>
-<div class="card"><h2>Sector momentum (last ~1 month)</h2><p class="d">Score blends 21-day return, 5-day return, % stocks above 50-EMA and money-flow. Top 5 sectors feed the Safe and Swing lists.</p><div id="sectors"></div></div>
+<div class="card"><h2>Sector momentum (last ~1 month)</h2><p class="d">Score blends 21-day return, 5-day return, % stocks above 50-EMA and money-flow. Under each sector: its top 5 stocks (hover for buy / stop / target).</p><div id="sectors"></div></div>
 <div class="card" id="bt"></div>
 <div class="card"><div class="tabs" id="tabs"></div><h2 id="th"></h2><p class="d" id="td"></p><div class="scroll"><table id="tbl"></table></div>
 <div class="foot">Whale = inferred from volume spike + delivery spike + large average trade size + accumulation days (not identities). Hype = price/volume frenzy with low delivery. Targets are rule-based from ATR and recent swing low (stop = tighter of 1.5×ATR or 10-day low); T1/T2/T3 = 1.5R / 2.5R / 4R. Not investment advice.</div></div>
@@ -67,9 +67,11 @@ function render(){
  const k=[['Universe',m.universe],['Advancers / Decliners',m.advancers+' / '+m.decliners],['Above 50-EMA',m.pct_above_ema50+'%'],['Top sectors',m.top_sectors.slice(0,3).join(', ')],['Swing / Safe',(D.swing||[]).length+' / '+(D.safe||[]).length],['Whales / Hype',D.whales.length+' / '+D.hype.length]];
  $('#kpis').innerHTML=k.map(x=>`<div class="k"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
  const mx=Math.max(...D.sectors.map(s=>Math.abs(s.ret21)),.01);
- $('#sectors').innerHTML=D.sectors.map(s=>`<div class="sec"><div>${s.sector} <span class="pill ${s.status}">${s.status}</span></div>
+ const bySec={};(D.by_sector||[]).forEach(r=>(bySec[r.sector]=bySec[r.sector]||[]).push(r));
+ $('#sectors').innerHTML=D.sectors.map(s=>`<div style="margin:8px 0;padding-bottom:8px;border-bottom:1px solid var(--bd)"><div class="sec"><div>${s.sector} <span class="pill ${s.status}">${s.status}</span></div>
   <div class="bar"><i style="width:${s.score}%;background:${s.score>=65?'var(--g)':s.score>=45?'var(--a)':'var(--r)'}"></i></div>
-  <div class="${cls(s.ret21)}" style="text-align:right" title="score ${s.score}, whales ${s.whales}, hype ${s.hype}">${pct(s.ret21)} 1M · ${s.score}</div></div>`).join('');
+  <div class="${cls(s.ret21)}" style="text-align:right" title="score ${s.score}, whales ${s.whales}, hype ${s.hype}">${pct(s.ret21)} 1M · ${s.score}</div></div>
+  <div style="font-size:12px">${(bySec[s.sector]||[]).map(r=>`<span class="pill" style="background:var(--bd);margin:2px 4px 2px 0" title="Buy ${n2(r.entry)} · Stop ${n2(r.stop)} · T2 ${n2(r.t2)}">${r.rank_in_sector}. <b>${r.symbol}</b> ${n2(r.entry)} <span class="${cls(r.ret21)}">${pct(r.ret21,0)}</span></span>`).join('')||'<span class="sub">no qualifying stocks today</span>'}</div></div>`).join('');
  const b=D.backtest;
  $('#bt').innerHTML=b&&b.overall?(()=>{const o=b.overall,l=b.sector_leaders,u=b.universe_avg_ret;const row=(n,x)=>x?`<tr><td class="l">${n}</td><td>${x.trades}</td><td>${pct(x.win_rate,0)}</td><td class="${cls(x.avg_ret)}">${pct(x.avg_ret,2)}</td><td>${x.avg_r}</td><td>${pct(x.t1_hit,0)}</td><td>${pct(x.stopped,0)}</td></tr>`:'';
   return `<h2>Track record — how these rules did on past data</h2><p class="d">${b.signal_days} signal days (${b.first} → ${b.last}), ${b.hold_days}-session max hold. Buying every liquid stock the same way averaged <b class="${cls(u)}">${pct(u,2)}</b>. ${b.note}</p><table><tr><th class="l">Book</th><th>Trades</th><th>Win rate</th><th>Avg return</th><th>Avg R</th><th>T1 hit</th><th>Stopped out</th></tr>${row('Top 5 overall',o)}${row('Sector leaders',l)}${Object.entries(b.by_type||{}).map(([k,v])=>row('· '+k+' (overall)',v)).join('')}</table>`})():'';
