@@ -39,3 +39,11 @@ jobs:
           git commit -m "EOD scan $(date +%F)"
           git pull --rebase -X theirs
           git push
+      - name: Email result
+        if: always()
+        continue-on-error: true
+        env:
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python notify.py

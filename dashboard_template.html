@@ -25,14 +25,14 @@ th:first-child,td:first-child,th.l,td.l{text-align:left}th{color:var(--mu);font-
 .LEADING{background:#d9f3e4;color:#0b6b3a}.IMPROVING{background:#dbe8ff;color:#1c4fb8}.WEAKENING{background:#fdecc4;color:#8a5b00}.LAGGING{background:#fbdcd9;color:#9b241c}
 .bar{height:8px;border-radius:4px;background:var(--bd);position:relative;min-width:90px}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
 .sec{display:grid;grid-template-columns:130px 1fr 90px;gap:8px;align-items:center;margin:5px 0}
-.run{display:inline-block;margin-left:8px;padding:6px 12px;border-radius:999px;background:var(--b);color:#fff;text-decoration:none;font-weight:600}
+.run{border:0;cursor:pointer;font:inherit;display:inline-block;margin-left:8px;padding:6px 12px;border-radius:999px;background:var(--b);color:#fff;text-decoration:none;font-weight:600}
 .foot{color:var(--mu);font-size:11px;margin-top:10px}
 tr.zero td{opacity:.45}.size{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.size input[type=number]{width:100px}.size .sub{width:100%}
 .off{border:2px solid var(--r);border-radius:10px;padding:14px;margin-bottom:14px;color:var(--r);font-size:18px;font-weight:700}
 input[type=number],input[type=file],input[type=text]{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:4px 6px}
 </style></head><body><div class="wrap">
 <header><div><h1>NSE Swing Dashboard</h1><div class="sub" id="sub"></div></div>
-<div class="sub">Auto-updated every trading evening. <a class="run" href="https://github.com/Hatib027/nse-swing/actions/workflows/daily.yml" target="_blank" rel="noopener">▶ Run bot now</a></div></header>
+<div class="sub">Auto-updated every trading evening. <button class="run" onclick="runBot()">▶ Run bot now</button> <a href="#" onclick="forgetToken();return false" style="color:var(--mu)">forget token</a><div id="runmsg"></div></div></header>
 <div id="run"></div>
 <div id="status"></div>
 <div id="banner"></div>
@@ -44,7 +44,7 @@ input[type=number],input[type=file],input[type=text]{font:inherit;color:var(--tx
 <div class="kpis" id="kpis"></div>
 <div class="card"><h2>Sector momentum (last ~1 month)</h2><p class="d">Score blends 21-day return, 5-day return, % stocks above 50-EMA and money-flow. Under each sector: its top 5 stocks (hover for buy / stop / target).</p><div id="sectors"></div></div>
 <div class="card" id="bt"></div>
-<div class="card"><h2>Run history</h2><div class="scroll" id="hist"></div><div class="scroll" id="actions"></div></div>
+<div class="card"><h2>Today’s bot runs and history</h2><div class="scroll" id="actions"><p class="sub">Loading from GitHub…</p></div><h2>Earlier data checks</h2><div class="scroll" id="hist"></div></div>
 <div class="card"><div class="tabs" id="tabs"></div><h2 id="th"></h2><p class="d" id="td"></p><div class="scroll"><table id="tbl"></table></div>
 <div class="foot">Whale = inferred from volume spike + delivery spike + large average trade size + accumulation days (not identities). Hype = price/volume frenzy with low delivery. Targets are rule-based from ATR and recent swing low (stop = tighter of 1.5×ATR or 10-day low); T1/T2/T3 = 1.5R / 2.5R / 4R. Not investment advice.</div></div>
 </div>
@@ -109,12 +109,48 @@ function drawHistory(m){
  const log=m.run_log||[];
  $('#hist').innerHTML=log.length?'<table><tr><th class="l">Checked (IST)</th><th class="l">Result</th><th>Data shown</th></tr>'+log.map(x=>`<tr><td class="l">${x.time}</td><td class="l">${STATUS[x.status]||x.status}</td><td>${x.asof}</td></tr>`).join('')+'</table>':'<p class="sub">History starts with the next bot run.</p>';
 }
+const WF=`https://github.com/${REPO}/actions/workflows/daily.yml`;
+const say=t=>$('#runmsg').innerHTML=t+` <a href="${WF}" target="_blank" rel="noopener" style="color:var(--b)">Open on GitHub</a>`;
+function forgetToken(){try{localStorage.removeItem('ghtoken')}catch(e){} say('Token removed from this browser.')}
+async function runBot(){
+ let t=null; try{t=localStorage.getItem('ghtoken')}catch(e){}
+ t=t||(prompt('Paste a fine-grained GitHub token (only this repo, Actions: read and write). It is saved in this browser only.')||'').trim();
+ if(!t)return say('No token entered.');
+ say('Starting…');
+ try{const a=await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/daily.yml/dispatches`,{method:'POST',headers:{Authorization:'Bearer '+t,Accept:'application/vnd.github+json'},body:JSON.stringify({ref:'master'})});
+  if(a.status===401||a.status===403||a.status===404){forgetToken();return say(`GitHub refused the token (HTTP ${a.status}).`)}
+  if(!a.ok)return say('Could not start (HTTP '+a.status+').');
+  try{localStorage.setItem('ghtoken',t)}catch(e){}
+  say('✔ Run requested. It should appear below shortly.'); setTimeout(()=>{runEtag=null;pollRun()},8000);
+ }catch(e){say('Could not reach GitHub.')}
+}
+let LIST=null; const STEPS={};
+const istDay=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+const istTime=t=>new Date(t).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'});
+function dataOf(r){
+ if(r.status!=='completed')return '… running';
+ const a=Date.parse(r.run_started_at||r.created_at)-60000, z=Date.parse(r.updated_at)+60000;
+ const x=(D.meta.run_log||[]).find(x=>{const t=Date.parse(x.time.replace(' ','T')+':00+05:30');return t>=a&&t<=z});
+ if(x)return `${STATUS[x.status]||x.status} (data ${x.asof})`;
+ return r.conclusion==='success'?'Not recorded':'Unknown, run did not finish (see steps)';
+}
 function drawActions(list){
- $('#actions').innerHTML='<table><tr><th class="l">GitHub Actions run</th><th class="l">Started (IST)</th><th class="l">Trigger</th><th class="l">Result</th></tr>'+list.map(r=>`<tr><td class="l"><a href="${r.html_url}" target="_blank" rel="noopener" style="color:var(--b)">#${r.run_number}</a></td><td class="l">${new Date(r.run_started_at||r.created_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</td><td class="l">${r.event==='workflow_dispatch'?'manual':r.event}</td><td class="l ${r.conclusion==='failure'?'dn':''}">${r.conclusion||r.status}</td></tr>`).join('')+'</table>';
+ if(list)LIST=list; if(!LIST)return;
+ const today=istDay(Date.now()), runs=LIST.filter(r=>istDay(r.created_at)===today);
+ const n=c=>runs.filter(r=>r.conclusion===c).length;
+ $('#actions').innerHTML=`<p><b>Today (${today}):</b> ${runs.length} run(s) · ✔ ${n('success')} success · ✖ ${n('failure')} failed · ${runs.length-n('success')-n('failure')} other</p>`+(runs.length?'<table><tr><th class="l">Run</th><th class="l">Started (IST)</th><th class="l">Trigger</th><th class="l">Result</th><th class="l">NSE data</th><th class="l">Steps</th></tr>'+runs.map(r=>`<tr><td class="l"><a href="${r.html_url}" target="_blank" rel="noopener" style="color:var(--b)">#${r.run_number}</a></td><td class="l">${istTime(r.run_started_at||r.created_at)}</td><td class="l">${r.event==='workflow_dispatch'?'manual':r.event}</td><td class="l ${r.conclusion==='success'?'up':r.conclusion==='failure'?'dn':''}">${r.conclusion||r.status}</td><td class="l">${dataOf(r)}</td><td class="l">${STEPS[r.id]||`<button onclick="loadSteps(${r.id})">show</button>`}</td></tr>`).join('')+'</table>':'<p class="sub">No runs today yet.</p>');
+}
+async function loadSteps(id){
+ try{const a=await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${id}/jobs`);if(!a.ok)throw new Error('HTTP '+a.status);
+  const st=((await a.json()).jobs[0]||{}).steps||[];
+  STEPS[id]=st.map(x=>`${x.conclusion==='success'?'✔':x.conclusion==='failure'?'✖':x.conclusion==='skipped'?'–':'…'} ${x.name}`).join('<br>')||'no steps yet';
+  if(st.some(x=>x.status!=='completed'))setTimeout(()=>delete STEPS[id],30000);
+ }catch(e){STEPS[id]='unavailable ('+e.message+'), open the run link'}
+ drawActions();
 }
 function render(){
  const m=D.meta, reg=regimeOf(m.pct_above_ema50);
- drawHistory(m);
+ drawHistory(m); drawActions();
  $('#acct').value=acct();$('#risk').value=risk();$('#hide0').checked=HIDE;
  $('#sizenote').textContent=`Qty = the smaller of (risk ₹ ÷ (buy − stop)) and (30% of account ÷ buy), rounded down. Max risk per trade now ₹${Math.floor(acct()*risk()/100*(reg==='CHOPPY'?.5:1))}${reg==='CHOPPY'?' (0.5R, choppy market)':''}. Qty 0 = too expensive or stop too wide.`;
  $('#regime').innerHTML=reg==='RISK_OFF'?`<div class="off">⛔ Risk-Off / Cash Mode — only ${m.pct_above_ema50}% of stocks are above their 50-EMA (below 40%). No Top 5 picks.</div>`:
@@ -174,7 +210,7 @@ let runEtag=null;
 async function pollRun(){
  clearTimeout(runTimer);
  try{
-  const a=await fetch(`https://api.github.com/repos/${REPO}/actions/runs?per_page=10`,{headers:runEtag?{'If-None-Match':runEtag}:{}});   // 304 replies are free (not rate-limited)
+  const a=await fetch(`https://api.github.com/repos/${REPO}/actions/runs?per_page=30`,{headers:runEtag?{'If-None-Match':runEtag}:{}});   // 304 replies are free (not rate-limited)
   if(a.status===403||a.status===429){
    const reset=+a.headers.get('x-ratelimit-reset')||0, wait=reset?Math.max(30,reset-Date.now()/1000):600;
    RUN={err:`GitHub API rate limit reached (60 requests/hour per IP) — retrying automatically at ${new Date(Date.now()+wait*1000).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST. Open GitHub → Actions for live status now`};
