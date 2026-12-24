@@ -4,7 +4,12 @@
   "today_status": "not_published",
   "run_log": [
    {
-    "time": "2026-12-24 12:48",
+    "time": "2026-12-24 12:59",
+    "status": "not_published",
+    "asof": "2026-12-23"
+   },
+   {
+    "time": "2026-12-24 12:34",
     "status": "not_published",
     "asof": "2026-12-23"
    },
@@ -20,7 +25,7 @@
    }
   ],
   "asof": "2026-12-23",
-  "generated": "2026-12-24 12:58 IST",
+  "generated": "2026-12-24 13:05 IST",
   "universe": 1424,
   "advancers": 810,
   "decliners": 603,
@@ -39,7 +44,7 @@
   "size_mult": 1.0,
   "deals_used": 200,
   "sessions": 236,
-  "new_session": true,
+  "new_session": false,
   "warnings": []
  },
  "sectors": [
