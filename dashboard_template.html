@@ -49,7 +49,7 @@ input[type=number],input[type=file],input[type=text]{font:inherit;color:var(--tx
 <div class="foot">Whale = inferred from volume spike + delivery spike + large average trade size + accumulation days (not identities). Hype = price/volume frenzy with low delivery. Targets are rule-based from ATR and recent swing low (stop = tighter of 1.5×ATR or 10-day low); T1/T2/T3 = 1.5R / 2.5R / 4R. Not investment advice.</div></div>
 </div>
 <script>
-let D = __DATA__;
+let D; try{D=__DATA__}catch(e){D=null}   // unbuilt template opened directly: boot() loads latest.json instead
 const $=s=>document.querySelector(s), pct=(x,d=1)=>(x*100).toFixed(d)+'%', n2=x=>(+x).toFixed(2);
 const cls=x=>x>=0?'up':'dn';
 const TABS={
@@ -109,7 +109,7 @@ function drawHistory(m){
  const log=m.run_log||[];
  $('#hist').innerHTML=log.length?'<table><tr><th class="l">Checked (IST)</th><th class="l">Result</th><th>Data shown</th></tr>'+log.map(x=>`<tr><td class="l">${x.time}</td><td class="l">${STATUS[x.status]||x.status}</td><td>${x.asof}</td></tr>`).join('')+'</table>':'<p class="sub">History starts with the next bot run.</p>';
 }
-const WF='https://github.com/Hatib027/nse-swing/actions/workflows/daily.yml';
+const WF='https://github.com/Hatib027/nse-chart/actions/workflows/daily.yml';
 const say=t=>$('#runmsg').innerHTML=t+` <a href="${WF}" target="_blank" rel="noopener" style="color:var(--b)">Open on GitHub</a>`;
 function forgetToken(){try{localStorage.removeItem('ghtoken')}catch(e){} say('Token removed from this browser.')}
 async function runBot(){
@@ -177,9 +177,14 @@ function render(){
   (rows.length?rows.map(r=>`<tr class="${r.qty===0&&T.c.some(c=>c[0]==='qty')?'zero':''}">`+T.c.map(c=>{const f=typeof c[2]==='function'?c[2]:(x=>x);const v=r[c[0]];return `<td class="${c[2]==='l'?'l':''} ${c[3]==='c'?cls(v):''}">${c[2]==='l'?v:f(v)}</td>`}).join('')+'</tr>').join(''):'<tr><td colspan="12" class="l">Nothing to show — no stock passed the rules (or all have Qty 0 and are hidden). That is a valid result.</td></tr>');
 }
 fetch('latest.json').then(r=>r.ok?r.json():null).then(j=>{if(j){D=j;render()}}).catch(()=>{});
-render();
+async function boot(){
+ for(const u of ['latest.json','public/latest.json']){
+  try{const r=await fetch(u,{cache:'no-store'});if(r.ok){D=await r.json();return render()}}catch(e){}}
+ $('#banner').innerHTML='<div class="banner"><b>This is the unbuilt template.</b> Run <code>python build_site.py</code> and open <code>public/index.html</code> (or open your live site link).</div>';
+}
+D?render():boot();
 // ───── live bot-run tracker (GitHub Actions API, no login needed for public repos) ─────
-const REPO='Hatib027/nse-swing';
+const REPO='Hatib027/nse-chart';
 let RUN=null, runTimer=null;
 const fmtDur=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 function runProgress(job,firstRun){
