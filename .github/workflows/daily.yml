@@ -2,7 +2,7 @@ name: nse-eod-sync
 on:
   push:                       # INIT: runs the bot automatically on the first push (and any code change)
     branches: [master, main]
-    paths-ignore: ['public/**', 'README.md']
+    paths-ignore: ['public/**', 'README.md', 'dashboard_template.html', 'build_site.py']
   schedule:
     - cron: "37 12 * * 1-5"   # 18:07 IST (off the busy :00/:30 minutes)
     - cron: "7 13 * * 1-5"    # 18:37 IST
