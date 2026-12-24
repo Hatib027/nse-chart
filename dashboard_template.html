@@ -819,6 +819,20 @@
 
   <script>
     let D; try { D = __DATA__ } catch (e) { D = null }   // unbuilt template opened directly: boot() loads latest.json instead
+    const REPO = 'Hatib027/nse-chart';
+    let RUN = null, runTimer = null, runEtag = null;
+    function showErr(e) {   // never leave a blank page: show the real error
+      let b = document.getElementById('jserr');
+      if (!b) { b = document.createElement('div'); b.id = 'jserr'; b.style.cssText = 'margin:12px;padding:12px;border:2px solid #ef5350;border-radius:10px;color:#ef5350;font:14px sans-serif;word-break:break-word'; document.body.prepend(b) }
+      b.textContent = 'Dashboard error: ' + ((e && e.message) || e) + ((e && e.stack) ? ' | ' + String(e.stack).split('\n')[1] : '');
+    }
+    window.addEventListener('error', ev => showErr(ev.error || ev.message));
+    window.addEventListener('unhandledrejection', ev => showErr(ev.reason));
+    function actionsErr(msg) {
+      if (typeof LIST !== 'undefined' && LIST) return;
+      const a = document.getElementById('actions');
+      if (a) a.innerHTML = '<p class="sub">GitHub run list unavailable (' + String(msg).replace(/</g, '&lt;') + '). <a href="https://github.com/' + REPO + '/actions" target="_blank" rel="noopener">Open runs on GitHub</a></p>';
+    }
     const $ = s => document.querySelector(s), pct = (x, d = 1) => (x * 100).toFixed(d) + '%', n2 = x => (+x).toFixed(2);
     const cls = x => x >= 0 ? 'up' : 'dn';
     const TABS = {
@@ -975,17 +989,15 @@
       $('#tbl').innerHTML = '<tr>' + T.c.map(c => `<th class="${c[2] === 'l' ? 'l' : ''}" onclick="sortKey='${c[0]}';sortDir=${sortKey === null ? -1 : -sortDir};render()">${c[1]}</th>`).join('') + '</tr>' +
         (rows.length ? rows.map(r => `<tr class="${r.qty === 0 && T.c.some(c => c[0] === 'qty') ? 'zero' : ''}">` + T.c.map(c => { const f = typeof c[2] === 'function' ? c[2] : (x => x); const v = r[c[0]]; return `<td class="${c[2] === 'l' ? 'l' : ''} ${c[3] === 'c' ? cls(v) : ''}">${c[2] === 'l' ? v : f(v)}</td>` }).join('') + '</tr>').join('') : '<tr><td colspan="12" class="l">Nothing to show — no stock passed the rules (or all have Qty 0 and are hidden). That is a valid result.</td></tr>');
     }
-    fetch('latest.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { D = j; render() } }).catch(() => { });
+    fetch('latest.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { D = j; try { render() } catch (e) { showErr(e) } } }).catch(() => { });
     async function boot() {
       for (const u of ['latest.json', 'public/latest.json']) {
         try { const r = await fetch(u, { cache: 'no-store' }); if (r.ok) { D = await r.json(); return render() } } catch (e) { }
       }
       $('#banner').innerHTML = '<div class="banner"><b>This is the unbuilt template.</b> Run <code>python build_site.py</code> and open <code>public/index.html</code> (or open your live site link).</div>';
     }
-    D ? render() : boot();
+    try { D ? render() : boot() } catch (e) { showErr(e) }
     // ───── live bot-run tracker (GitHub Actions API, no login needed for public repos) ─────
-    const REPO = 'Hatib027/nse-chart';
-    let RUN = null, runTimer = null;
     const fmtDur = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') };
     function runProgress(job, firstRun) {
       const steps = (job && job.steps) || []; if (!steps.length) return { pct: 3, step: 'starting', n: 0, total: 0 };
@@ -1016,7 +1028,6 @@
         el.innerHTML = `<div class="card" style="border-left:5px solid var(--r);padding:10px 14px"><b style="color:var(--r)">✖ Bot run #${r.run_number} ${r.conclusion}</b> after ${fmtDur(el_s / 1000)}<div class="sub">Cause: ${f ? 'failed at step “' + f.name.replace(/^Run /, '') + '”' : 'run was ' + r.conclusion + ' (see logs)'}${f && /nse_scanner/.test(f.name) ? ' — usually NSE blocked or had no data (HTTP 403/404), or workflow permission missing' : ''}${f && /Commit/.test(f.name) ? ' — set Settings → Actions → General → Workflow permissions = Read and write' : ''} · <a href="${r.html_url}" target="_blank">open logs</a></div></div>`;
       }
     }
-    let runEtag = null;
     async function pollRun() {
       clearTimeout(runTimer);
       try {
@@ -1024,7 +1035,7 @@
         if (a.status === 403 || a.status === 429) {
           const reset = +a.headers.get('x-ratelimit-reset') || 0, wait = reset ? Math.max(30, reset - Date.now() / 1000) : 600;
           RUN = { err: `GitHub API rate limit reached (60 requests/hour per IP) — retrying automatically at ${new Date(Date.now() + wait * 1000).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })} IST. Open GitHub → Actions for live status now` };
-          drawRun(); runTimer = setTimeout(pollRun, wait * 1000 + 2000); return
+          actionsErr(RUN.err); drawRun(); runTimer = setTimeout(pollRun, wait * 1000 + 2000); return
         }
         if (a.status === 404) throw new Error('HTTP 404 — repo is private or name wrong (' + REPO + ')');
         let r;
@@ -1035,7 +1046,7 @@
         if (!job) { try { const jr = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${r.id}/jobs`); if (jr.ok) job = (await jr.json()).jobs[0] } catch (e) { } }
         RUN = { run: r, job, first: !!(D && D.meta && D.meta.demo) }; drawRun();
         runTimer = setTimeout(pollRun, r.status === 'completed' ? 300000 : 30000);
-      } catch (e) { RUN = { err: String(e.message || e) }; drawRun(); runTimer = setTimeout(pollRun, 300000) }
+      } catch (e) { RUN = { err: String(e.message || e) }; actionsErr(RUN.err); drawRun(); runTimer = setTimeout(pollRun, 300000) }
     }
     setInterval(() => { if (RUN && RUN.run && RUN.run.status !== 'completed') drawRun() }, 1000);
     if (typeof window !== 'undefined' && location.protocol.startsWith('http')) pollRun();
