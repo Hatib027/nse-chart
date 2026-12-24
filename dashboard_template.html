@@ -9,92 +9,61 @@
     content="A stock-market dashboard for Indian NSE equities. It ranks sectors by one-month momentum and lists whale-accumulation, hype, safe-trend and swing-trade stocks with entry, stop and target levels. Tabbed sortable tables with a light and dark theme. Also known as a swing trading scanner.">
   <style>
     :root {
-      --bg: #eef1f5;
-      --bg2: #e6eaf0;
-      --card: #ffffff;
-      --card2: #f7f9fc;
-      --tx: #0f1720;
-      --tx2: #34404d;
-      --mu: #6b7785;
-      --bd: #dde3ea;
-      --bd2: #c9d2dc;
-      --g: #0f9d58;
-      --g2: #d9f3e4;
-      --r: #d93025;
-      --r2: #fbdcd9;
-      --a: #e8a100;
-      --a2: #fdecc4;
-      --b: #2563eb;
-      --b2: #dbe8ff;
-      --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
-      --shadow2: 0 4px 12px rgba(16, 24, 40, .10);
-      --radius: 14px;
-      --radius-s: 9px;
-    }
-
-    /* manual override beats prefers-color-scheme */
-    html[data-theme=dark] {
-      --bg: #0b0e13;
-      --bg2: #0f1319;
-      --card: #151a21;
-      --card2: #1a2029;
-      --tx: #e9edf2;
-      --tx2: #c2cad4;
-      --mu: #8b95a3;
-      --bd: #242c37;
-      --bd2: #2f3946;
-      --g: #34c27a;
-      --g2: #123a29;
-      --r: #f0605a;
-      --r2: #3a1c1b;
-      --a: #f2b533;
-      --a2: #3a2f14;
-      --b: #6b9cff;
-      --b2: #15243f;
+      --bg: #0e0e13;
+      --bg2: #12121a;
+      --panel: #17171f;
+      --panel2: #1d1d27;
+      --panel3: #23232f;
+      --tx: #e8e8f0;
+      --tx2: #b9b9cc;
+      --mu: #7e7e96;
+      --bd: #25252f;
+      --bd2: #31313f;
+      --ac: #8b7cf6;
+      --ac2: #b3a8ff;
+      --acbg: #241f45;
+      --up: #2ebd85;
+      --upbg: #12302a;
+      --dn: #ef5350;
+      --dnbg: #3a1b1e;
+      --warn: #f0a020;
+      --warnbg: #33270f;
+      --info: #4c8dff;
+      --infobg: #16233d;
+      --rad: 9px;
+      --sh: 0 1px 2px rgba(0, 0, 0, .55), 0 2px 10px rgba(0, 0, 0, .35);
+      --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+      --g: var(--up);
+      --r: var(--dn);
+      --a: var(--warn);
+      --b: var(--ac);
+      --card: var(--panel);
+      --card2: var(--panel2);
     }
 
     html[data-theme=light] {
-      --bg: #eef1f5;
-      --bg2: #e6eaf0;
-      --card: #fff;
-      --card2: #f7f9fc;
-      --tx: #0f1720;
-      --tx2: #34404d;
-      --mu: #6b7785;
-      --bd: #dde3ea;
-      --bd2: #c9d2dc;
-      --g: #0f9d58;
-      --g2: #d9f3e4;
-      --r: #d93025;
-      --r2: #fbdcd9;
-      --a: #e8a100;
-      --a2: #fdecc4;
-      --b: #2563eb;
-      --b2: #dbe8ff;
-    }
-
-    @media(prefers-color-scheme:dark) {
-      :root {
-        --bg: #0b0e13;
-        --bg2: #0f1319;
-        --card: #151a21;
-        --card2: #1a2029;
-        --tx: #e9edf2;
-        --tx2: #c2cad4;
-        --mu: #8b95a3;
-        --bd: #242c37;
-        --bd2: #2f3946;
-        --g: #34c27a;
-        --g2: #123a29;
-        --r: #f0605a;
-        --r2: #3a1c1b;
-        --a: #f2b533;
-        --a2: #3a2f14;
-        --b: #6b9cff;
-        --b2: #15243f;
-        --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 1px 3px rgba(0, 0, 0, .4);
-        --shadow2: 0 4px 14px rgba(0, 0, 0, .55);
-      }
+      --bg: #f4f5f8;
+      --bg2: #eceef4;
+      --panel: #ffffff;
+      --panel2: #f6f7fa;
+      --panel3: #eef0f6;
+      --tx: #12141a;
+      --tx2: #3a3f4b;
+      --mu: #6b7280;
+      --bd: #e2e5ec;
+      --bd2: #cfd4de;
+      --ac: #6b5ce7;
+      --ac2: #4c3fd0;
+      --acbg: #ece9fd;
+      --up: #0e9f6e;
+      --upbg: #dcf5ea;
+      --dn: #dc2626;
+      --dnbg: #fde3e3;
+      --warn: #b45309;
+      --warnbg: #fdf0d5;
+      --info: #2563eb;
+      --infobg: #e0ebff;
+      --sh: 0 1px 2px rgba(16, 24, 40, .06), 0 2px 8px rgba(16, 24, 40, .06);
     }
 
     * {
@@ -108,34 +77,85 @@
 
     body {
       margin: 0;
-      background: linear-gradient(180deg, var(--bg), var(--bg2));
+      background: var(--bg);
       color: var(--tx);
-      font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+      font: 13.5px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
       -webkit-font-smoothing: antialiased;
       font-variant-numeric: tabular-nums;
     }
 
-    .wrap {
-      max-width: 1240px;
-      margin: 0 auto;
-      padding: 22px 20px 60px
+    .rail {
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: 56px;
+      background: var(--panel);
+      border-right: 1px solid var(--bd);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 14px 0;
+      z-index: 60;
     }
 
-    /* ── top bar ── */
+    .rail .dot {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      margin-bottom: 12px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, var(--ac), #5eead4);
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      box-shadow: 0 2px 12px rgba(139, 124, 246, .45);
+    }
+
+    .rail button {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--mu);
+      font-size: 17px;
+      line-height: 1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background .12s, color .12s;
+    }
+
+    .rail button:hover {
+      background: var(--panel3);
+      color: var(--tx)
+    }
+
+    .rail button.on {
+      background: var(--acbg);
+      color: var(--ac2);
+      border-color: color-mix(in srgb, var(--ac) 40%, transparent)
+    }
+
+    .main {
+      margin-left: 56px;
+      min-height: 100%
+    }
+
     .topbar {
       position: sticky;
       top: 0;
       z-index: 50;
-      margin: -22px -20px 18px;
-      padding: 14px 20px;
-      background: color-mix(in srgb, var(--bg) 82%, transparent);
-      backdrop-filter: saturate(180%) blur(12px);
-      -webkit-backdrop-filter: saturate(180%) blur(12px);
-      border-bottom: 1px solid var(--bd);
       display: flex;
       align-items: center;
       gap: 14px;
       flex-wrap: wrap;
+      padding: 12px 22px;
+      border-bottom: 1px solid var(--bd);
+      background: color-mix(in srgb, var(--bg) 86%, transparent);
+      backdrop-filter: blur(12px) saturate(160%);
+      -webkit-backdrop-filter: blur(12px) saturate(160%);
     }
 
     .brand {
@@ -145,62 +165,40 @@
     }
 
     .logo {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      flex: none;
-      background: linear-gradient(135deg, var(--b), #7aa2ff 60%, var(--g));
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
       display: grid;
       place-items: center;
+      flex: none;
+      background: linear-gradient(135deg, var(--ac), #5eead4);
       color: #fff;
       font-weight: 800;
-      font-size: 15px;
-      box-shadow: var(--shadow);
+      font-size: 14px;
     }
 
     h1 {
-      font-size: 17px;
+      font-size: 15px;
       margin: 0;
+      font-weight: 650;
       letter-spacing: -.01em
     }
 
     .sub {
       color: var(--mu);
-      font-size: 12px
+      font-size: 11.5px
     }
 
-    .topbar .spacer {
+    .spacer {
       flex: 1
     }
 
-    .topbar .actions {
+    .actions {
       display: flex;
       align-items: center;
       gap: 8px;
-      flex-wrap: wrap
-    }
-
-    .theme-btn {
-      border: 1px solid var(--bd);
-      background: var(--card);
-      color: var(--tx);
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      cursor: pointer;
-      font-size: 15px;
-      display: grid;
-      place-items: center;
-      box-shadow: var(--shadow);
-    }
-
-    .theme-btn:hover {
-      border-color: var(--bd2)
-    }
-
-    /* ── buttons ── */
-    button {
-      font: inherit
+      flex-wrap: wrap;
+      justify-content: flex-end
     }
 
     .run {
@@ -209,28 +207,45 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 8px 14px;
-      border-radius: 10px;
-      background: var(--b);
+      padding: 7px 13px;
+      border-radius: 8px;
+      background: var(--ac);
       color: #fff;
-      font-weight: 600;
-      font-size: 13px;
-      text-decoration: none;
-      box-shadow: 0 1px 2px rgba(37, 99, 235, .4), 0 4px 12px rgba(37, 99, 235, .25);
-      transition: transform .06s ease, filter .15s ease;
+      font: inherit;
+      font-weight: 650;
+      font-size: 12.5px;
+      box-shadow: 0 2px 12px rgba(139, 124, 246, .4);
+      transition: filter .12s, transform .06s;
     }
 
     .run:hover {
-      filter: brightness(1.07)
+      filter: brightness(1.09)
     }
 
     .run:active {
       transform: translateY(1px)
     }
 
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--bd);
+      background: var(--panel);
+      color: var(--tx);
+      cursor: pointer;
+      font-size: 14px;
+      display: grid;
+      place-items: center;
+    }
+
+    .icon-btn:hover {
+      background: var(--panel3)
+    }
+
     .link {
       color: var(--mu);
-      font-size: 12px;
+      font-size: 11.5px;
       text-decoration: none;
       border-bottom: 1px dotted var(--bd2)
     }
@@ -239,140 +254,295 @@
       color: var(--tx)
     }
 
-    /* ── banners / status ── */
-    .banner {
-      background: var(--a2);
-      color: var(--a);
-      border: 1px solid color-mix(in srgb, var(--a) 30%, transparent);
-      border-radius: var(--radius-s);
-      padding: 10px 14px;
-      margin-bottom: 12px;
-      font-size: 13px;
+    .runmsg {
+      width: 100%;
+      text-align: right;
+      font-size: 11.5px;
+      color: var(--mu)
     }
 
-    .banner b {
-      color: var(--tx)
+    .wrap {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 18px 22px 70px
     }
 
-    .off {
-      border: 1px solid color-mix(in srgb, var(--r) 40%, transparent);
-      background: var(--r2);
-      border-radius: var(--radius);
-      padding: 14px 16px;
-      margin-bottom: 14px;
-      color: var(--r);
-      font-size: 15px;
-      font-weight: 700;
-    }
-
-    /* ── cards ── */
     .card {
-      background: var(--card);
+      background: var(--panel);
       border: 1px solid var(--bd);
-      border-radius: var(--radius);
+      border-radius: var(--rad);
       padding: 16px 18px;
       margin-bottom: 14px;
-      box-shadow: var(--shadow);
+      box-shadow: var(--sh);
     }
 
     .card h2 {
-      font-size: 14px;
+      font-size: 13.5px;
       margin: 0 0 3px;
-      letter-spacing: -.005em;
-      font-weight: 650
+      font-weight: 650;
+      letter-spacing: -.005em
     }
 
     .card p.d {
       margin: 0 0 12px;
       color: var(--mu);
-      font-size: 12px;
-      line-height: 1.5
+      font-size: 11.5px;
+      line-height: 1.55
     }
 
-    .card>h2:not(:first-child) {
-      margin-top: 16px
-    }
-
-    #status .card {
-      border-left-width: 4px !important;
+    #status .card,
+    #run .card {
       padding: 12px 16px !important
     }
 
-    /* ── KPIs ── */
+    .filterbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 6px
+    }
+
+    .search {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--panel);
+      border: 1px solid var(--bd);
+      border-radius: 9px;
+      padding: 0 10px;
+      flex: 1 1 220px;
+      max-width: 340px;
+      transition: border-color .12s, box-shadow .12s;
+    }
+
+    .search span {
+      color: var(--mu);
+      font-size: 14px
+    }
+
+    .search input {
+      flex: 1;
+      border: 0;
+      background: transparent;
+      color: var(--tx);
+      font: inherit;
+      padding: 8px 0;
+      outline: 0
+    }
+
+    .search:focus-within {
+      border-color: var(--ac);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--ac) 18%, transparent)
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel);
+      border: 1px solid var(--bd);
+      border-radius: 9px;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      color: var(--mu);
+      cursor: pointer;
+    }
+
+    .chip:focus-within {
+      border-color: var(--ac)
+    }
+
+    .chip input[type=number] {
+      width: 82px;
+      border: 0;
+      background: transparent;
+      color: var(--tx);
+      font: inherit;
+      font-weight: 600;
+      outline: 0;
+      text-align: right;
+    }
+
+    .chip input[type=checkbox] {
+      accent-color: var(--ac)
+    }
+
+    .sizenote {
+      font-size: 11px;
+      line-height: 1.55;
+      margin: 2px 0 14px;
+      color: var(--mu)
+    }
+
     .kpis {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
       gap: 10px;
       margin-bottom: 14px
     }
 
     .k {
-      background: var(--card);
+      position: relative;
+      overflow: hidden;
+      background: var(--panel);
       border: 1px solid var(--bd);
-      border-radius: var(--radius-s);
-      padding: 12px 14px;
-      box-shadow: var(--shadow);
+      border-radius: var(--rad);
+      padding: 11px 13px;
+      box-shadow: var(--sh);
+    }
+
+    .k::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--ac);
+      opacity: .85
     }
 
     .k b {
       display: block;
-      font-size: 22px;
+      font-size: 19px;
       font-weight: 700;
       letter-spacing: -.02em;
-      line-height: 1.15
+      line-height: 1.2;
+      font-family: var(--mono)
     }
 
     .k span {
       color: var(--mu);
-      font-size: 11px;
+      font-size: 10px;
       text-transform: uppercase;
-      letter-spacing: .04em
+      letter-spacing: .05em
     }
 
-    /* ── tabs ── */
+    #sectors>div {
+      padding: 11px 0;
+      border-bottom: 1px solid var(--bd)
+    }
+
+    #sectors>div:last-child {
+      border-bottom: 0;
+      padding-bottom: 0
+    }
+
+    .sec {
+      display: grid;
+      grid-template-columns: 170px 1fr 118px;
+      gap: 12px;
+      align-items: center;
+      margin: 0 0 7px
+    }
+
+    .sec>div:first-child {
+      font-weight: 600;
+      font-size: 12.5px
+    }
+
+    .bar {
+      height: 7px;
+      border-radius: 999px;
+      background: var(--panel3);
+      position: relative;
+      overflow: hidden
+    }
+
+    .bar i {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      border-radius: 999px
+    }
+
+    #sectors .pill[title] {
+      background: var(--panel2) !important;
+      border: 1px solid var(--bd);
+      color: var(--tx2);
+      font-family: var(--mono);
+      font-weight: 500;
+      font-size: 10.5px;
+      padding: 2px 7px;
+      margin: 2px 4px 2px 0;
+    }
+
+    #sectors .pill[title] b {
+      color: var(--tx);
+      font-weight: 700
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      line-height: 1.7;
+    }
+
+    .LEADING {
+      background: var(--upbg);
+      color: var(--up)
+    }
+
+    .IMPROVING {
+      background: var(--infobg);
+      color: var(--info)
+    }
+
+    .WEAKENING {
+      background: var(--warnbg);
+      color: var(--warn)
+    }
+
+    .LAGGING {
+      background: var(--dnbg);
+      color: var(--dn)
+    }
+
     .tabs {
       display: flex;
-      gap: 4px;
+      gap: 5px;
       flex-wrap: wrap;
-      margin-bottom: 12px;
-      background: var(--card2);
-      border: 1px solid var(--bd);
-      border-radius: 12px;
-      padding: 4px;
+      margin-bottom: 12px
     }
 
     .tabs button {
-      border: 0;
-      background: transparent;
+      border: 1px solid var(--bd);
+      background: var(--panel2);
       color: var(--mu);
       border-radius: 8px;
-      padding: 7px 12px;
+      padding: 6px 11px;
       cursor: pointer;
       font: inherit;
-      font-size: 12.5px;
-      font-weight: 550;
+      font-size: 11.5px;
+      font-weight: 600;
       white-space: nowrap;
-      transition: background .12s, color .12s;
+      transition: background .12s, color .12s, border-color .12s;
     }
 
     .tabs button:hover {
-      color: var(--tx)
+      color: var(--tx);
+      border-color: var(--bd2)
     }
 
     .tabs button.on {
-      background: var(--card);
-      color: var(--b);
-      box-shadow: var(--shadow);
-      font-weight: 650
+      background: var(--acbg);
+      border-color: color-mix(in srgb, var(--ac) 45%, transparent);
+      color: var(--ac2)
     }
 
-    /* ── tables ── */
     .scroll {
       overflow: auto;
-      max-height: 540px;
+      max-height: 560px;
       border: 1px solid var(--bd);
-      border-radius: 10px;
-      background: var(--card);
+      border-radius: var(--rad);
+      background: var(--panel);
       overscroll-behavior: contain;
     }
 
@@ -380,7 +550,8 @@
       width: 100%;
       border-collapse: separate;
       border-spacing: 0;
-      font-size: 12.5px
+      font-size: 12px;
+      font-family: var(--mono)
     }
 
     th,
@@ -401,29 +572,29 @@
     th {
       color: var(--mu);
       font-weight: 600;
-      font-size: 11px;
+      font-size: 10px;
       text-transform: uppercase;
-      letter-spacing: .03em;
+      letter-spacing: .06em;
       cursor: pointer;
       position: sticky;
       top: 0;
       z-index: 2;
-      background: var(--card2);
+      background: var(--panel2);
       border-bottom: 1px solid var(--bd2);
       user-select: none;
+      font-family: ui-sans-serif, system-ui, sans-serif;
     }
 
     th:hover {
       color: var(--tx)
     }
 
-    tbody tr:hover,
     table tr:hover td {
-      background: color-mix(in srgb, var(--b) 5%, transparent)
+      background: color-mix(in srgb, var(--ac) 6%, transparent)
     }
 
     td {
-      border-bottom: 1px solid color-mix(in srgb, var(--bd) 60%, transparent)
+      border-bottom: 1px solid color-mix(in srgb, var(--bd) 65%, transparent)
     }
 
     tr:last-child td {
@@ -431,173 +602,114 @@
     }
 
     tr.zero td {
-      opacity: .4
+      opacity: .38
+    }
+
+    #tbl td:first-child {
+      font-weight: 700
     }
 
     .up {
-      color: var(--g)
+      color: var(--up)
     }
 
     .dn {
-      color: var(--r)
+      color: var(--dn)
     }
 
-    /* ── pills ── */
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 10.5px;
-      font-weight: 650;
-      letter-spacing: .02em;
-      line-height: 1.6;
+    .spk {
+      vertical-align: middle;
+      margin-right: 7px;
+      opacity: .9
     }
 
-    .LEADING {
-      background: var(--g2);
-      color: var(--g)
-    }
-
-    .IMPROVING {
-      background: var(--b2);
-      color: var(--b)
-    }
-
-    .WEAKENING {
-      background: var(--a2);
-      color: var(--a)
-    }
-
-    .LAGGING {
-      background: var(--r2);
-      color: var(--r)
-    }
-
-    /* ── sector bars ── */
-    .sec {
-      display: grid;
-      grid-template-columns: 150px 1fr 110px;
-      gap: 10px;
-      align-items: center;
-      margin: 6px 0
-    }
-
-    .bar {
-      height: 8px;
-      border-radius: 999px;
-      background: var(--bd);
-      position: relative;
-      min-width: 90px;
-      overflow: hidden
-    }
-
-    .bar i {
-      position: absolute;
-      left: 0;
-      top: 0;
-      bottom: 0;
-      border-radius: 999px;
-      transition: width .4s cubic-bezier(.2, .8, .2, 1)
-    }
-
-    #sectors>div {
-      padding: 10px 0
-    }
-
-    #sectors>div:last-child {
-      border-bottom: 0 !important
-    }
-
-    #sectors .pill[title] {
-      background: var(--card2) !important;
-      border: 1px solid var(--bd);
-      color: var(--tx2);
-      font-weight: 550
-    }
-
-    /* ── account size row ── */
-    .size {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 18px;
-      align-items: center
-    }
-
-    .size label {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
+    .banner {
+      background: var(--warnbg);
+      color: var(--warn);
+      border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+      border-radius: var(--rad);
+      padding: 10px 14px;
+      margin-bottom: 12px;
       font-size: 12.5px;
-      color: var(--tx2)
     }
 
-    .size input[type=number] {
-      width: 110px;
-      background: var(--card2);
-      border: 1px solid var(--bd);
-      border-radius: 8px;
-      padding: 6px 9px;
-      font: inherit;
-      color: var(--tx);
+    .banner b {
+      color: var(--tx)
     }
 
-    .size input[type=number]:focus {
-      outline: 2px solid color-mix(in srgb, var(--b) 45%, transparent);
-      border-color: var(--b)
+    .off {
+      border: 1px solid color-mix(in srgb, var(--dn) 45%, transparent);
+      background: var(--dnbg);
+      border-radius: var(--rad);
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      color: var(--dn);
+      font-size: 14px;
+      font-weight: 700;
     }
 
-    .size .sub {
-      width: 100%;
-      line-height: 1.5
+    .foot {
+      color: var(--mu);
+      font-size: 10.5px;
+      margin-top: 12px;
+      line-height: 1.6;
+      border-top: 1px dashed var(--bd);
+      padding-top: 10px;
     }
 
     input[type=file],
     input[type=text] {
       font: inherit;
       color: var(--tx);
-      background: var(--card2);
+      background: var(--panel2);
       border: 1px solid var(--bd);
       border-radius: 8px;
       padding: 6px 9px;
     }
 
-    .foot {
-      color: var(--mu);
-      font-size: 11px;
-      margin-top: 12px;
-      line-height: 1.6;
-      border-top: 1px dashed var(--bd);
-      padding-top: 10px
-    }
+    @media(max-width:820px) {
+      .rail {
+        display: none
+      }
 
-    /* ── responsive ── */
-    @media(max-width:720px) {
-      .wrap {
-        padding: 16px 12px 60px
+      .main {
+        margin-left: 0
       }
 
       .topbar {
-        margin: -16px -12px 14px;
-        padding: 12px
+        padding: 10px 14px
+      }
+
+      .wrap {
+        padding: 14px 14px 60px
+      }
+
+      .hide-sm {
+        display: none
       }
 
       .sec {
-        grid-template-columns: 110px 1fr 90px
+        grid-template-columns: 120px 1fr 96px;
+        gap: 8px
+      }
+
+      .kpis {
+        grid-template-columns: repeat(2, 1fr)
       }
 
       .tabs {
         flex-wrap: nowrap;
         overflow-x: auto;
-        -webkit-overflow-scrolling: touch
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 4px
       }
 
       .tabs button {
         flex: none
       }
 
-      .kpis {
-        grid-template-columns: repeat(2, 1fr)
+      .search {
+        max-width: none
       }
     }
 
@@ -608,30 +720,51 @@
       }
     }
   </style>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('theme');
+        if (!t) {
+          t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+        }
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) { }
+    })();
+  </script>
 </head>
 
 <body>
 
-  <body>
-    <div class="wrap">
+  <nav class="rail" aria-label="Sections">
+    <div class="dot">N</div>
+    <button class="on" data-goto="top" title="Overview">▣</button>
+    <button data-goto="sectors" title="Sectors">▤</button>
+    <button data-goto="screens" title="Screens">▥</button>
+    <button data-goto="actions" title="Bot runs">◷</button>
+    <button data-goto="bt" title="Track record">▦</button>
+  </nav>
 
-      <header class="topbar">
-        <div class="brand">
-          <div class="logo">N</div>
-          <div>
-            <h1>NSE Swing Dashboard</h1>
-            <div class="sub" id="sub"></div>
-          </div>
+  <div class="main">
+
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">N</div>
+        <div>
+          <h1>NSE Swing Dashboard</h1>
+          <div class="sub" id="sub"></div>
         </div>
-        <div class="spacer"></div>
-        <div class="actions">
-          <div class="sub" style="text-align:right">Auto-updated every trading evening</div>
-          <button class="run" onclick="runBot()">▶ Run bot now</button>
-          <button class="theme-btn" id="themebtn" onclick="toggleTheme()" title="Toggle dark mode">◐</button>
-          <a href="#" class="link" onclick="forgetToken();return false">forget token</a>
-          <div id="runmsg" class="sub" style="width:100%;text-align:right"></div>
-        </div>
-      </header>
+      </div>
+      <div class="spacer"></div>
+      <div class="actions">
+        <span class="sub hide-sm">Auto-updated every trading evening</span>
+        <button class="run" onclick="runBot()">▶ Run bot</button>
+        <button class="icon-btn" id="themebtn" onclick="toggleTheme()" title="Toggle light / dark">☾</button>
+        <a href="#" class="link" onclick="forgetToken();return false">forget token</a>
+      </div>
+      <div class="runmsg" id="runmsg"></div>
+    </header>
+
+    <div class="wrap">
 
       <div id="run"></div>
       <div id="status"></div>
@@ -639,34 +772,36 @@
       <div id="regime"></div>
       <div id="nodata"></div>
 
-      <div class="card size">
-        <label>Account Size ₹ <input type="number" id="acct" min="1000" step="1000"></label>
-        <label>Max Risk per Trade % <input type="number" id="risk" min="0.1" max="5" step="0.1"></label>
-        <label><input type="checkbox" id="hide0"> Hide Qty 0</label>
-        <div class="sub" id="sizenote"></div>
+      <div class="filterbar">
+        <div class="search"><span>⌕</span><input id="q" type="search" placeholder="Search symbol or sector…"
+            autocomplete="off"></div>
+        <label class="chip">Account ₹ <input type="number" id="acct" min="1000" step="1000"></label>
+        <label class="chip">Risk % <input type="number" id="risk" min="0.1" max="5" step="0.1"></label>
+        <label class="chip"><input type="checkbox" id="hide0"> Hide Qty 0</label>
       </div>
+      <div class="sizenote" id="sizenote"></div>
 
       <div class="kpis" id="kpis"></div>
 
-      <div class="card">
-        <h2>Sector momentum (last ~1 month)</h2>
+      <section class="card" id="sectors-card">
+        <h2>Sector momentum</h2>
         <p class="d">Score blends 21-day return, 5-day return, % stocks above 50-EMA and money-flow. Under each sector:
           its top 5 stocks (hover for buy / stop / target).</p>
         <div id="sectors"></div>
-      </div>
+      </section>
 
       <div class="card" id="bt"></div>
 
-      <div class="card">
-        <h2>Today’s bot runs and history</h2>
+      <section class="card" id="actions-card">
+        <h2>Today’s bot runs</h2>
         <div class="scroll" id="actions">
           <p class="sub" style="padding:14px">Loading from GitHub…</p>
         </div>
-        <h2>Earlier data checks</h2>
+        <h2 style="margin-top:16px">Earlier data checks</h2>
         <div class="scroll" id="hist"></div>
-      </div>
+      </section>
 
-      <div class="card">
+      <section class="card" id="screens">
         <div class="tabs" id="tabs"></div>
         <h2 id="th"></h2>
         <p class="d" id="td"></p>
@@ -675,234 +810,325 @@
         </div>
         <div class="foot">Whale = inferred from volume spike + delivery spike + large average trade size + accumulation
           days (not identities). Hype = price/volume frenzy with low delivery. Targets are rule-based from ATR and
-          recent swing low (stop = tighter of 1.5×ATR or 10-day low); T1/T2/T3 = 1.5R / 2.5R / 4R. Not investment
-          advice.</div>
-      </div>
+          recent swing low (stop = tighter of 1.5×ATR or 10-day low); T1/T2/T3 = 1.5R / 2.5R / 4R. Sparkline = 21-day →
+          5-day → 1-day momentum from this row’s returns (not price history). Not investment advice.</div>
+      </section>
 
     </div>
-    <script>
-      let D; try { D = __DATA__ } catch (e) { D = null }   // unbuilt template opened directly: boot() loads latest.json instead
-      const $ = s => document.querySelector(s), pct = (x, d = 1) => (x * 100).toFixed(d) + '%', n2 = x => (+x).toFixed(2);
-      const cls = x => x >= 0 ? 'up' : 'dn';
-      const TABS = {
-        top5_overall: {
-          t: 'Top 5 overall', d: 'Up to 5 picks, max 2 per sector; non-hype, trend ≥ 60, safety ≥ 66. SWING first; SAFE only in a LEADING sector with Whale ≥ 65. Sectors must be LEADING/IMPROVING (gate lifts above 60% breadth). Breadth 40–55%: LEADING + SWING + Whale ≥ 60 at half risk. Below 40%: no picks.',
-          c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['pick_type', 'Type', 'l'], ['entry', 'Buy near', n2], ['stop', 'Stop loss', n2], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['risk_pct', 'Risk %', n2], ['qty', 'Qty', x => x], ['whale_score', 'Whale', x => x], ['composite', 'Score', x => x]]
-        },
-        potential_top5: {
-          t: 'Potential top 5 (low → turning up)', d: 'Stocks still LOW in their 6-month range (≥15% below the high, bottom 40% of range) that have started turning: RSI rising from the weak zone, higher low, back above 5-EMA, plus buyer footprints (volume/delivery/bulk deals). CONFIRMED = all conditions met; EARLY = still low and basing but buyers not yet confirmed (smaller position / wait for a close above the prior 5-day high). Stop = under recent low.',
-          c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['potential_tier', 'Tier', 'l'], ['close', 'Buy near', n2], ['drawdown', 'Below 6M high', x => pct(x, 0)], ['range_pos', '6M range pos', x => pct(x, 0)], ['rsi', 'RSI', n2], ['vol_ratio', 'Vol×', n2], ['deliv_ratio', 'Deliv×', n2], ['deal_net_cr', 'Bulk/block ₹Cr', x => n2(x)], ['stop', 'Stop loss', n2], ['qty', 'Qty', x => x], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['potential_score', 'Potential', x => x]]
-        },
-        potential_by_sector: {
-          t: 'Potential per sector', d: 'Up to 5 low-zone reversal candidates in each sector — including weak sectors that may be bottoming.',
-          c: [['sector', 'Sector', 'l'], ['rank_in_sector', '#', x => x]].concat([['symbol', 'Stock', 'l'], ['potential_tier', 'Tier', 'l'], ['close', 'Buy near', n2], ['drawdown', 'Below 6M high', x => pct(x, 0)], ['range_pos', '6M range pos', x => pct(x, 0)], ['rsi', 'RSI', n2], ['vol_ratio', 'Vol×', n2], ['deliv_ratio', 'Deliv×', n2], ['deal_net_cr', 'Bulk/block ₹Cr', x => n2(x)], ['stop', 'Stop loss', n2], ['qty', 'Qty', x => x], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['potential_score', 'Potential', x => x]].slice(0))
-        },
-        potential: {
-          t: 'All potential stocks', d: 'Every stock passing the low-zone reversal screen today, best first.',
-          c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['potential_tier', 'Tier', 'l'], ['close', 'Buy near', n2], ['drawdown', 'Below 6M high', x => pct(x, 0)], ['range_pos', '6M range pos', x => pct(x, 0)], ['rsi', 'RSI', n2], ['vol_ratio', 'Vol×', n2], ['deliv_ratio', 'Deliv×', n2], ['deal_net_cr', 'Bulk/block ₹Cr', x => n2(x)], ['stop', 'Stop loss', n2], ['qty', 'Qty', x => x], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['potential_score', 'Potential', x => x]]
-        },
-        top5: {
-          t: 'Sector leaders', d: 'Best stock from each of the top-5 sectors: swing setup first, else safe trend, else best trend. Stop = tighter of 1.5×ATR / 10-day low.',
-          c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['pick_type', 'Type', 'l'], ['entry', 'Buy near', n2], ['stop', 'Stop loss', n2], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['risk_pct', 'Risk %', n2], ['qty', 'Qty', x => x], ['composite', 'Score', x => x]]
-        },
-        swing: {
-          t: 'Swing setups', d: 'Trend + (whale or volume surge) + near 20-day breakout, not hype. Entry = close; qty uses your account size & max risk %.',
-          c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['entry', 'Entry', n2], ['stop', 'Stop', n2], ['t1', 'T1', n2], ['t2', 'T2', n2], ['t3', 'T3', n2], ['risk_pct', 'Risk %', n2], ['qty', 'Qty', x => x], ['vol_ratio', 'Vol×', n2], ['deliv_per', 'Deliv %', x => n2(x)], ['composite', 'Score', x => x]]
-        },
-        safe: {
-          t: 'Safe trend stocks', d: 'Top-5 sector, trend score ≥ 75, passes all 6 safety checks (volatility, liquidity, not extended, delivery, not hype, no circuit spike).',
-          c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['close', 'Close', n2], ['ret21', '1M', x => pct(x), 'c'], ['rsi', 'RSI', n2], ['atr_pct', 'ATR %', x => pct(x)], ['deliv_per', 'Deliv %', n2], ['trend_score', 'Trend', x => x], ['safety_score', 'Safety', x => x], ['stop', 'Stop', n2], ['t2', 'T2', n2], ['composite', 'Score', x => x]]
-        },
-        whales: {
-          t: 'Whale accumulation', d: 'Delivery-backed volume footprints plus actual bulk/block-deal net buying (last 7 days, ₹ crore) when NSE reports them.',
-          c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['close', 'Close', n2], ['ret1', '1D', x => pct(x), 'c'], ['ret5', '5D', x => pct(x), 'c'], ['vol_ratio', 'Vol×', n2], ['deliv_ratio', 'Deliv×', n2], ['ats_ratio', 'Trade-size×', n2], ['acc_days10', 'Acc. days', x => x], ['deal_net_cr', 'Bulk/block ₹Cr', x => n2(x)], ['whale_score', 'Whale', x => x], ['trend_score', 'Trend', x => x]]
-        },
-        hype: {
-          t: 'Hype / speculative (avoid chasing)', d: 'Big volume and sharp move but thin delivery — often operator or momentum-chaser driven. Mean-reversion risk.',
-          c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['close', 'Close', n2], ['ret1', '1D', x => pct(x), 'c'], ['ret5', '5D', x => pct(x), 'c'], ['vol_ratio', 'Vol×', n2], ['deliv_per', 'Deliv %', n2], ['rsi', 'RSI', n2], ['hype_score', 'Hype', x => x]]
-        },
-        by_sector: {
-          t: 'Top 5 per sector', d: 'Up to 5 best non-hype trending stocks in every sector, sectors ordered strongest first. # = rank inside the sector.',
-          c: [['sector', 'Sector', 'l'], ['rank_in_sector', '#', x => x], ['symbol', 'Stock', 'l'], ['pick_type', 'Type', 'l'], ['entry', 'Buy near', n2], ['stop', 'Stop loss', n2], ['qty', 'Qty', x => x], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['trend_score', 'Trend', x => x], ['safety_score', 'Safety', x => x], ['composite', 'Score', x => x]]
-        },
-        leaders: {
-          t: 'Top composite leaders', d: 'Composite = 35% trend + 25% whale + 20% safety + 20% sector strength.',
-          c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['sector_status', 'Sector status', 'l'], ['close', 'Close', n2], ['ret21', '1M', x => pct(x), 'c'], ['whale_score', 'Whale', x => x], ['trend_score', 'Trend', x => x], ['safety_score', 'Safety', x => x], ['composite', 'Score', x => x]]
-        }
-      };
-      function botStatus(m) {
-        const IST = ms => new Date(ms + 19800000);               // read UTC fields of this as IST wall-clock
-        const now = IST(Date.now()), pad = x => String(x).padStart(2, '0');
-        if (m.demo) return ['#8b94a1', 'DEMO', 'Synthetic data — waiting for the first real bot run', '']
-        const a = new Date(m.asof + 'T00:00:00Z'); let lag = 0;
-        const cutoff = now.getUTCHours() >= 19 ? 0 : 1;
-        for (let d = new Date(a.getTime() + 864e5); d <= new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - cutoff)); d = new Date(d.getTime() + 864e5))if (d.getUTCDay() % 6) lag++;
-        const sch = [[18, 7], [18, 37], [19, 17], [20, 23], [22, 11]]; let nx = null;
-        for (let k = 0; k < 8 && !nx; k++) {
-          const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + k)); if (day.getUTCDay() % 6 == 0) continue;
-          for (const [h, mi] of sch) { const c = new Date(day.getTime() + h * 36e5 + mi * 6e4); if (c > now) { nx = c; break } }
-        }
-        const next = nx ? `${nx.getUTCDate()}-${nx.toLocaleString('en', { month: 'short', timeZone: 'UTC' })} ${pad(nx.getUTCHours())}:${pad(nx.getUTCMinutes())} IST` : '';
-        const w = (m.warnings || []).length ? ` · ⚠ ${m.warnings.length} warning(s): ${m.warnings[0]}` : '';
-        const info = `Last run ${m.generated} · ${m.sessions} sessions loaded · ${m.deals_used} bulk/block deals${w} · next run ${next}`;
-        if (lag === 0) return ['#0f9d58', 'LIVE · up to date', 'Latest session ' + m.asof + (m.new_session ? ' (new today)' : ''), info];
-        if (lag === 1) return ['#e8a100', 'WAITING', 'Latest NSE session not published/processed yet — bot retries until 22:11 IST', info];
-        return ['#d93025', 'STALE · ' + lag + ' sessions behind', 'Bot may be failing (or market holidays). Check GitHub → Actions.', info];
+  </div>
+
+  <script>
+    let D; try { D = __DATA__ } catch (e) { D = null }   // unbuilt template opened directly: boot() loads latest.json instead
+    const $ = s => document.querySelector(s), pct = (x, d = 1) => (x * 100).toFixed(d) + '%', n2 = x => (+x).toFixed(2);
+    const cls = x => x >= 0 ? 'up' : 'dn';
+    const TABS = {
+      top5_overall: {
+        t: 'Top 5 overall', d: 'Up to 5 picks, max 2 per sector; non-hype, trend ≥ 60, safety ≥ 66. SWING first; SAFE only in a LEADING sector with Whale ≥ 65. Sectors must be LEADING/IMPROVING (gate lifts above 60% breadth). Breadth 40–55%: LEADING + SWING + Whale ≥ 60 at half risk. Below 40%: no picks.',
+        c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['pick_type', 'Type', 'l'], ['entry', 'Buy near', n2], ['stop', 'Stop loss', n2], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['risk_pct', 'Risk %', n2], ['qty', 'Qty', x => x], ['whale_score', 'Whale', x => x], ['composite', 'Score', x => x]]
+      },
+      potential_top5: {
+        t: 'Potential top 5 (low → turning up)', d: 'Stocks still LOW in their 6-month range (≥15% below the high, bottom 40% of range) that have started turning: RSI rising from the weak zone, higher low, back above 5-EMA, plus buyer footprints (volume/delivery/bulk deals). CONFIRMED = all conditions met; EARLY = still low and basing but buyers not yet confirmed (smaller position / wait for a close above the prior 5-day high). Stop = under recent low.',
+        c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['potential_tier', 'Tier', 'l'], ['close', 'Buy near', n2], ['drawdown', 'Below 6M high', x => pct(x, 0)], ['range_pos', '6M range pos', x => pct(x, 0)], ['rsi', 'RSI', n2], ['vol_ratio', 'Vol×', n2], ['deliv_ratio', 'Deliv×', n2], ['deal_net_cr', 'Bulk/block ₹Cr', x => n2(x)], ['stop', 'Stop loss', n2], ['qty', 'Qty', x => x], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['potential_score', 'Potential', x => x]]
+      },
+      potential_by_sector: {
+        t: 'Potential per sector', d: 'Up to 5 low-zone reversal candidates in each sector — including weak sectors that may be bottoming.',
+        c: [['sector', 'Sector', 'l'], ['rank_in_sector', '#', x => x]].concat([['symbol', 'Stock', 'l'], ['potential_tier', 'Tier', 'l'], ['close', 'Buy near', n2], ['drawdown', 'Below 6M high', x => pct(x, 0)], ['range_pos', '6M range pos', x => pct(x, 0)], ['rsi', 'RSI', n2], ['vol_ratio', 'Vol×', n2], ['deliv_ratio', 'Deliv×', n2], ['deal_net_cr', 'Bulk/block ₹Cr', x => n2(x)], ['stop', 'Stop loss', n2], ['qty', 'Qty', x => x], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['potential_score', 'Potential', x => x]].slice(0))
+      },
+      potential: {
+        t: 'All potential stocks', d: 'Every stock passing the low-zone reversal screen today, best first.',
+        c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['potential_tier', 'Tier', 'l'], ['close', 'Buy near', n2], ['drawdown', 'Below 6M high', x => pct(x, 0)], ['range_pos', '6M range pos', x => pct(x, 0)], ['rsi', 'RSI', n2], ['vol_ratio', 'Vol×', n2], ['deliv_ratio', 'Deliv×', n2], ['deal_net_cr', 'Bulk/block ₹Cr', x => n2(x)], ['stop', 'Stop loss', n2], ['qty', 'Qty', x => x], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['potential_score', 'Potential', x => x]]
+      },
+      top5: {
+        t: 'Sector leaders', d: 'Best stock from each of the top-5 sectors: swing setup first, else safe trend, else best trend. Stop = tighter of 1.5×ATR / 10-day low.',
+        c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['pick_type', 'Type', 'l'], ['entry', 'Buy near', n2], ['stop', 'Stop loss', n2], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['risk_pct', 'Risk %', n2], ['qty', 'Qty', x => x], ['composite', 'Score', x => x]]
+      },
+      swing: {
+        t: 'Swing setups', d: 'Trend + (whale or volume surge) + near 20-day breakout, not hype. Entry = close; qty uses your account size & max risk %.',
+        c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['entry', 'Entry', n2], ['stop', 'Stop', n2], ['t1', 'T1', n2], ['t2', 'T2', n2], ['t3', 'T3', n2], ['risk_pct', 'Risk %', n2], ['qty', 'Qty', x => x], ['vol_ratio', 'Vol×', n2], ['deliv_per', 'Deliv %', x => n2(x)], ['composite', 'Score', x => x]]
+      },
+      safe: {
+        t: 'Safe trend stocks', d: 'Top-5 sector, trend score ≥ 75, passes all 6 safety checks (volatility, liquidity, not extended, delivery, not hype, no circuit spike).',
+        c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['close', 'Close', n2], ['ret21', '1M', x => pct(x), 'c'], ['rsi', 'RSI', n2], ['atr_pct', 'ATR %', x => pct(x)], ['deliv_per', 'Deliv %', n2], ['trend_score', 'Trend', x => x], ['safety_score', 'Safety', x => x], ['stop', 'Stop', n2], ['t2', 'T2', n2], ['composite', 'Score', x => x]]
+      },
+      whales: {
+        t: 'Whale accumulation', d: 'Delivery-backed volume footprints plus actual bulk/block-deal net buying (last 7 days, ₹ crore) when NSE reports them.',
+        c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['close', 'Close', n2], ['ret1', '1D', x => pct(x), 'c'], ['ret5', '5D', x => pct(x), 'c'], ['vol_ratio', 'Vol×', n2], ['deliv_ratio', 'Deliv×', n2], ['ats_ratio', 'Trade-size×', n2], ['acc_days10', 'Acc. days', x => x], ['deal_net_cr', 'Bulk/block ₹Cr', x => n2(x)], ['whale_score', 'Whale', x => x], ['trend_score', 'Trend', x => x]]
+      },
+      hype: {
+        t: 'Hype / speculative (avoid chasing)', d: 'Big volume and sharp move but thin delivery — often operator or momentum-chaser driven. Mean-reversion risk.',
+        c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['close', 'Close', n2], ['ret1', '1D', x => pct(x), 'c'], ['ret5', '5D', x => pct(x), 'c'], ['vol_ratio', 'Vol×', n2], ['deliv_per', 'Deliv %', n2], ['rsi', 'RSI', n2], ['hype_score', 'Hype', x => x]]
+      },
+      by_sector: {
+        t: 'Top 5 per sector', d: 'Up to 5 best non-hype trending stocks in every sector, sectors ordered strongest first. # = rank inside the sector.',
+        c: [['sector', 'Sector', 'l'], ['rank_in_sector', '#', x => x], ['symbol', 'Stock', 'l'], ['pick_type', 'Type', 'l'], ['entry', 'Buy near', n2], ['stop', 'Stop loss', n2], ['qty', 'Qty', x => x], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['trend_score', 'Trend', x => x], ['safety_score', 'Safety', x => x], ['composite', 'Score', x => x]]
+      },
+      leaders: {
+        t: 'Top composite leaders', d: 'Composite = 35% trend + 25% whale + 20% safety + 20% sector strength.',
+        c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['sector_status', 'Sector status', 'l'], ['close', 'Close', n2], ['ret21', '1M', x => pct(x), 'c'], ['whale_score', 'Whale', x => x], ['trend_score', 'Trend', x => x], ['safety_score', 'Safety', x => x], ['composite', 'Score', x => x]]
       }
-      let tab = 'potential_top5', sortKey = null, sortDir = -1;
-      const load = k => { try { return localStorage.getItem(k) } catch (e) { return null } }, save = (k, v) => { try { localStorage.setItem(k, v) } catch (e) { } };
-      let ACCT = +load('acct') || 0, RISK = +load('risk') || 0, HIDE = load('hide0') === '1';
-      const regimeOf = b => b >= 55 ? 'BULLISH' : b >= 40 ? 'CHOPPY' : 'RISK_OFF';
-      const acct = () => ACCT || D.meta.account || 16000, risk = () => RISK || D.meta.max_risk_pct || 1.5;
-      function qtyOf(r) {
-        const buy = r.entry ?? r.close, d = buy - r.stop, half = regimeOf(D.meta.pct_above_ema50) === 'CHOPPY' ? .5 : 1;
-        return d > 0 ? Math.floor(Math.min(acct() * risk() / 100 * half / d, acct() * .30 / buy)) : 0
+    };
+    function botStatus(m) {
+      const IST = ms => new Date(ms + 19800000);               // read UTC fields of this as IST wall-clock
+      const now = IST(Date.now()), pad = x => String(x).padStart(2, '0');
+      if (m.demo) return ['#8b94a1', 'DEMO', 'Synthetic data — waiting for the first real bot run', '']
+      const a = new Date(m.asof + 'T00:00:00Z'); let lag = 0;
+      const cutoff = now.getUTCHours() >= 19 ? 0 : 1;
+      for (let d = new Date(a.getTime() + 864e5); d <= new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - cutoff)); d = new Date(d.getTime() + 864e5))if (d.getUTCDay() % 6) lag++;
+      const sch = [[18, 7], [18, 37], [19, 17], [20, 23], [22, 11]]; let nx = null;
+      for (let k = 0; k < 8 && !nx; k++) {
+        const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + k)); if (day.getUTCDay() % 6 == 0) continue;
+        for (const [h, mi] of sch) { const c = new Date(day.getTime() + h * 36e5 + mi * 6e4); if (c > now) { nx = c; break } }
       }
-      for (const [id, f] of [['acct', v => ACCT = +v], ['risk', v => RISK = +v]]) $('#' + id).onchange = e => { const v = Math.max(0, +e.target.value); f(v); save(id, v); render() };
-      $('#hide0').onchange = e => { HIDE = e.target.checked; save('hide0', HIDE ? '1' : '0'); render() };
-      const STATUS = { published: '✔ Today’s data published', not_published: '⏳ Not published by NSE (or market holiday)', download_failed: '✖ Download failed', no_session: 'Weekend, no session' };
-      function drawHistory(m) {
-        const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10), s = m.today_status;
-        $('#nodata').innerHTML = m.run_date === today && (s === 'not_published' || s === 'download_failed') ? `<div class="banner"><b>${s === 'download_failed' ? 'Today’s NSE data could not be downloaded.' : 'Today’s data is not published by NSE yet (or it is a market holiday).'}</b> Showing the last available session: ${m.asof}. Last checked ${m.generated}.</div>` : '';
-        const log = m.run_log || [];
-        $('#hist').innerHTML = log.length ? '<table><tr><th class="l">Checked (IST)</th><th class="l">Result</th><th>Data shown</th></tr>' + log.map(x => `<tr><td class="l">${x.time}</td><td class="l">${STATUS[x.status] || x.status}</td><td>${x.asof}</td></tr>`).join('') + '</table>' : '<p class="sub">History starts with the next bot run.</p>';
-      }
-      const WF = 'https://github.com/Hatib027/nse-chart/actions/workflows/daily.yml';
-      const say = t => $('#runmsg').innerHTML = t + ` <a href="${WF}" target="_blank" rel="noopener" style="color:var(--b)">Open on GitHub</a>`;
-      function forgetToken() { try { localStorage.removeItem('ghtoken') } catch (e) { } say('Token removed from this browser.') }
-      async function runBot() {
-        let t = null; try { t = localStorage.getItem('ghtoken') } catch (e) { }
-        t = t || (prompt('Paste a fine-grained GitHub token (only this repo, Actions: read and write). It is saved in this browser only.') || '').trim();
-        if (!t) return say('No token entered.');
-        say('Starting…');
-        try {
-          const a = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/daily.yml/dispatches`, { method: 'POST', headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json' }, body: JSON.stringify({ ref: 'master' }) });
-          if (a.status === 401 || a.status === 403 || a.status === 404) { forgetToken(); return say(`GitHub refused the token (HTTP ${a.status}).`) }
-          if (!a.ok) return say('Could not start (HTTP ' + a.status + ').');
-          try { localStorage.setItem('ghtoken', t) } catch (e) { }
-          say('✔ Run requested. It should appear below shortly.'); setTimeout(() => { runEtag = null; pollRun() }, 8000);
-        } catch (e) { say('Could not reach GitHub.') }
-      }
-      let LIST = null; const STEPS = {};
-      const istDay = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-      const istTime = t => new Date(t).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' });
-      function dataOf(r) {
-        if (r.status !== 'completed') return '… running';
-        const a = Date.parse(r.run_started_at || r.created_at) - 60000, z = Date.parse(r.updated_at) + 60000;
-        const x = (D.meta.run_log || []).find(x => { const t = Date.parse(x.time.replace(' ', 'T') + ':00+05:30'); return t >= a && t <= z });
-        if (x) return `${STATUS[x.status] || x.status} (data ${x.asof})`;
-        return r.conclusion === 'success' ? 'Not recorded' : 'Unknown, run did not finish (see steps)';
-      }
-      function drawActions(list) {
-        if (list) LIST = list; if (!LIST) return;
-        const today = istDay(Date.now()), runs = LIST.filter(r => istDay(r.created_at) === today);
-        const n = c => runs.filter(r => r.conclusion === c).length;
-        $('#actions').innerHTML = `<p><b>Today (${today}):</b> ${runs.length} run(s) · ✔ ${n('success')} success · ✖ ${n('failure')} failed · ${runs.length - n('success') - n('failure')} other</p>` + (runs.length ? '<table><tr><th class="l">Run</th><th class="l">Started (IST)</th><th class="l">Trigger</th><th class="l">Result</th><th class="l">NSE data</th><th class="l">Steps</th></tr>' + runs.map(r => `<tr><td class="l"><a href="${r.html_url}" target="_blank" rel="noopener" style="color:var(--b)">#${r.run_number}</a></td><td class="l">${istTime(r.run_started_at || r.created_at)}</td><td class="l">${r.event === 'workflow_dispatch' ? 'manual' : r.event}</td><td class="l ${r.conclusion === 'success' ? 'up' : r.conclusion === 'failure' ? 'dn' : ''}">${r.conclusion || r.status}</td><td class="l">${dataOf(r)}</td><td class="l">${STEPS[r.id] || `<button onclick="loadSteps(${r.id})">show</button>`}</td></tr>`).join('') + '</table>' : '<p class="sub">No runs today yet.</p>');
-      }
-      async function loadSteps(id) {
-        try {
-          const a = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${id}/jobs`); if (!a.ok) throw new Error('HTTP ' + a.status);
-          const st = ((await a.json()).jobs[0] || {}).steps || [];
-          STEPS[id] = st.map(x => `${x.conclusion === 'success' ? '✔' : x.conclusion === 'failure' ? '✖' : x.conclusion === 'skipped' ? '–' : '…'} ${x.name}`).join('<br>') || 'no steps yet';
-          if (st.some(x => x.status !== 'completed')) setTimeout(() => delete STEPS[id], 30000);
-        } catch (e) { STEPS[id] = 'unavailable (' + e.message + '), open the run link' }
-        drawActions();
-      }
-      function render() {
-        const m = D.meta, reg = regimeOf(m.pct_above_ema50);
-        drawHistory(m); drawActions();
-        $('#acct').value = acct(); $('#risk').value = risk(); $('#hide0').checked = HIDE;
-        $('#sizenote').textContent = `Qty = the smaller of (risk ₹ ÷ (buy − stop)) and (30% of account ÷ buy), rounded down. Max risk per trade now ₹${Math.floor(acct() * risk() / 100 * (reg === 'CHOPPY' ? .5 : 1))}${reg === 'CHOPPY' ? ' (0.5R, choppy market)' : ''}. Qty 0 = too expensive or stop too wide.`;
-        $('#regime').innerHTML = reg === 'RISK_OFF' ? `<div class="off">⛔ Risk-Off / Cash Mode — only ${m.pct_above_ema50}% of stocks are above their 50-EMA (below 40%). No Top 5 picks.</div>` :
-          reg === 'CHOPPY' ? `<div class="banner"><b>Choppy market (${m.pct_above_ema50}% above 50-EMA).</b> Only LEADING-sector SWING setups with Whale ≥ 60, at half risk.</div>` : '';
-        $('#sub').textContent = `Data as of ${m.asof} (NSE EOD bhavcopy, ~6 PM IST) · generated ${m.generated} · account ₹${acct().toLocaleString('en-IN')} · max risk ${risk()}%/trade`;
-        $('#banner').innerHTML = m.demo ? '<div class="banner"><b>Demo data.</b> Synthetic prices for layout testing. The daily bot replaces this with real NSE data after its first successful run.</div>' : '';
-        const k = [['Universe', m.universe], ['Advancers / Decliners', m.advancers + ' / ' + m.decliners], ['Above 50-EMA', m.pct_above_ema50 + '%'], ['Top sectors', m.top_sectors.slice(0, 3).join(', ')], ['Swing / Safe', (D.swing || []).length + ' / ' + (D.safe || []).length], ['Whales / Hype', D.whales.length + ' / ' + D.hype.length]];
-        $('#kpis').innerHTML = k.map(x => `<div class="k"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
-        const mx = Math.max(...D.sectors.map(s => Math.abs(s.ret21)), .01);
-        const bySec = {}; (D.by_sector || []).forEach(r => (bySec[r.sector] = bySec[r.sector] || []).push(r));
-        $('#sectors').innerHTML = D.sectors.map(s => `<div style="margin:8px 0;padding-bottom:8px;border-bottom:1px solid var(--bd)"><div class="sec"><div>${s.sector} <span class="pill ${s.status}">${s.status}</span></div>
+      const next = nx ? `${nx.getUTCDate()}-${nx.toLocaleString('en', { month: 'short', timeZone: 'UTC' })} ${pad(nx.getUTCHours())}:${pad(nx.getUTCMinutes())} IST` : '';
+      const w = (m.warnings || []).length ? ` · ⚠ ${m.warnings.length} warning(s): ${m.warnings[0]}` : '';
+      const info = `Last run ${m.generated} · ${m.sessions} sessions loaded · ${m.deals_used} bulk/block deals${w} · next run ${next}`;
+      if (lag === 0) return ['#2ebd85', 'LIVE · up to date', 'Latest session ' + m.asof + (m.new_session ? ' (new today)' : ''), info];
+      if (lag === 1) return ['#f0a020', 'WAITING', 'Latest NSE session not published/processed yet — bot retries until 22:11 IST', info];
+      return ['#ef5350', 'STALE · ' + lag + ' sessions behind', 'Bot may be failing (or market holidays). Check GitHub → Actions.', info];
+    }
+    let tab = 'potential_top5', sortKey = null, sortDir = -1;
+    const load = k => { try { return localStorage.getItem(k) } catch (e) { return null } }, save = (k, v) => { try { localStorage.setItem(k, v) } catch (e) { } };
+    let ACCT = +load('acct') || 0, RISK = +load('risk') || 0, HIDE = load('hide0') === '1';
+    const regimeOf = b => b >= 55 ? 'BULLISH' : b >= 40 ? 'CHOPPY' : 'RISK_OFF';
+    const acct = () => ACCT || D.meta.account || 16000, risk = () => RISK || D.meta.max_risk_pct || 1.5;
+    function qtyOf(r) {
+      const buy = r.entry ?? r.close, d = buy - r.stop, half = regimeOf(D.meta.pct_above_ema50) === 'CHOPPY' ? .5 : 1;
+      return d > 0 ? Math.floor(Math.min(acct() * risk() / 100 * half / d, acct() * .30 / buy)) : 0
+    }
+    for (const [id, f] of [['acct', v => ACCT = +v], ['risk', v => RISK = +v]]) $('#' + id).onchange = e => { const v = Math.max(0, +e.target.value); f(v); save(id, v); render() };
+    $('#hide0').onchange = e => { HIDE = e.target.checked; save('hide0', HIDE ? '1' : '0'); render() };
+    const STATUS = { published: '✔ Today’s data published', not_published: '⏳ Not published by NSE (or market holiday)', download_failed: '✖ Download failed', no_session: 'Weekend, no session' };
+    function drawHistory(m) {
+      const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10), s = m.today_status;
+      $('#nodata').innerHTML = m.run_date === today && (s === 'not_published' || s === 'download_failed') ? `<div class="banner"><b>${s === 'download_failed' ? 'Today’s NSE data could not be downloaded.' : 'Today’s data is not published by NSE yet (or it is a market holiday).'}</b> Showing the last available session: ${m.asof}. Last checked ${m.generated}.</div>` : '';
+      const log = m.run_log || [];
+      $('#hist').innerHTML = log.length ? '<table><tr><th class="l">Checked (IST)</th><th class="l">Result</th><th>Data shown</th></tr>' + log.map(x => `<tr><td class="l">${x.time}</td><td class="l">${STATUS[x.status] || x.status}</td><td>${x.asof}</td></tr>`).join('') + '</table>' : '<p class="sub">History starts with the next bot run.</p>';
+    }
+    const WF = 'https://github.com/Hatib027/nse-chart/actions/workflows/daily.yml';
+    const say = t => $('#runmsg').innerHTML = t + ` <a href="${WF}" target="_blank" rel="noopener" style="color:var(--b)">Open on GitHub</a>`;
+    function forgetToken() { try { localStorage.removeItem('ghtoken') } catch (e) { } say('Token removed from this browser.') }
+    async function runBot() {
+      let t = null; try { t = localStorage.getItem('ghtoken') } catch (e) { }
+      t = t || (prompt('Paste a fine-grained GitHub token (only this repo, Actions: read and write). It is saved in this browser only.') || '').trim();
+      if (!t) return say('No token entered.');
+      say('Starting…');
+      try {
+        const a = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/daily.yml/dispatches`, { method: 'POST', headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json' }, body: JSON.stringify({ ref: 'master' }) });
+        if (a.status === 401 || a.status === 403 || a.status === 404) { forgetToken(); return say(`GitHub refused the token (HTTP ${a.status}).`) }
+        if (!a.ok) return say('Could not start (HTTP ' + a.status + ').');
+        try { localStorage.setItem('ghtoken', t) } catch (e) { }
+        say('✔ Run requested. It should appear below shortly.'); setTimeout(() => { runEtag = null; pollRun() }, 8000);
+      } catch (e) { say('Could not reach GitHub.') }
+    }
+    let LIST = null; const STEPS = {};
+    const istDay = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const istTime = t => new Date(t).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' });
+    function dataOf(r) {
+      if (r.status !== 'completed') return '… running';
+      const a = Date.parse(r.run_started_at || r.created_at) - 60000, z = Date.parse(r.updated_at) + 60000;
+      const x = (D.meta.run_log || []).find(x => { const t = Date.parse(x.time.replace(' ', 'T') + ':00+05:30'); return t >= a && t <= z });
+      if (x) return `${STATUS[x.status] || x.status} (data ${x.asof})`;
+      return r.conclusion === 'success' ? 'Not recorded' : 'Unknown, run did not finish (see steps)';
+    }
+    function drawActions(list) {
+      if (list) LIST = list; if (!LIST) return;
+      const today = istDay(Date.now()), runs = LIST.filter(r => istDay(r.created_at) === today);
+      const n = c => runs.filter(r => r.conclusion === c).length;
+      $('#actions').innerHTML = `<p><b>Today (${today}):</b> ${runs.length} run(s) · ✔ ${n('success')} success · ✖ ${n('failure')} failed · ${runs.length - n('success') - n('failure')} other</p>` + (runs.length ? '<table><tr><th class="l">Run</th><th class="l">Started (IST)</th><th class="l">Trigger</th><th class="l">Result</th><th class="l">NSE data</th><th class="l">Steps</th></tr>' + runs.map(r => `<tr><td class="l"><a href="${r.html_url}" target="_blank" rel="noopener" style="color:var(--b)">#${r.run_number}</a></td><td class="l">${istTime(r.run_started_at || r.created_at)}</td><td class="l">${r.event === 'workflow_dispatch' ? 'manual' : r.event}</td><td class="l ${r.conclusion === 'success' ? 'up' : r.conclusion === 'failure' ? 'dn' : ''}">${r.conclusion || r.status}</td><td class="l">${dataOf(r)}</td><td class="l">${STEPS[r.id] || `<button onclick="loadSteps(${r.id})">show</button>`}</td></tr>`).join('') + '</table>' : '<p class="sub">No runs today yet.</p>');
+    }
+    async function loadSteps(id) {
+      try {
+        const a = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${id}/jobs`); if (!a.ok) throw new Error('HTTP ' + a.status);
+        const st = ((await a.json()).jobs[0] || {}).steps || [];
+        STEPS[id] = st.map(x => `${x.conclusion === 'success' ? '✔' : x.conclusion === 'failure' ? '✖' : x.conclusion === 'skipped' ? '–' : '…'} ${x.name}`).join('<br>') || 'no steps yet';
+        if (st.some(x => x.status !== 'completed')) setTimeout(() => delete STEPS[id], 30000);
+      } catch (e) { STEPS[id] = 'unavailable (' + e.message + '), open the run link' }
+      drawActions();
+    }
+    function render() {
+      const m = D.meta, reg = regimeOf(m.pct_above_ema50);
+      drawHistory(m); drawActions();
+      $('#acct').value = acct(); $('#risk').value = risk(); $('#hide0').checked = HIDE;
+      $('#sizenote').textContent = `Qty = the smaller of (risk ₹ ÷ (buy − stop)) and (30% of account ÷ buy), rounded down. Max risk per trade now ₹${Math.floor(acct() * risk() / 100 * (reg === 'CHOPPY' ? .5 : 1))}${reg === 'CHOPPY' ? ' (0.5R, choppy market)' : ''}. Qty 0 = too expensive or stop too wide.`;
+      $('#regime').innerHTML = reg === 'RISK_OFF' ? `<div class="off">⛔ Risk-Off / Cash Mode — only ${m.pct_above_ema50}% of stocks are above their 50-EMA (below 40%). No Top 5 picks.</div>` :
+        reg === 'CHOPPY' ? `<div class="banner"><b>Choppy market (${m.pct_above_ema50}% above 50-EMA).</b> Only LEADING-sector SWING setups with Whale ≥ 60, at half risk.</div>` : '';
+      $('#sub').textContent = `Data as of ${m.asof} (NSE EOD bhavcopy, ~6 PM IST) · generated ${m.generated} · account ₹${acct().toLocaleString('en-IN')} · max risk ${risk()}%/trade`;
+      $('#banner').innerHTML = m.demo ? '<div class="banner"><b>Demo data.</b> Synthetic prices for layout testing. The daily bot replaces this with real NSE data after its first successful run.</div>' : '';
+      const k = [['Universe', m.universe], ['Advancers / Decliners', m.advancers + ' / ' + m.decliners], ['Above 50-EMA', m.pct_above_ema50 + '%'], ['Top sectors', m.top_sectors.slice(0, 3).join(', ')], ['Swing / Safe', (D.swing || []).length + ' / ' + (D.safe || []).length], ['Whales / Hype', D.whales.length + ' / ' + D.hype.length]];
+      $('#kpis').innerHTML = k.map(x => `<div class="k"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
+      const mx = Math.max(...D.sectors.map(s => Math.abs(s.ret21)), .01);
+      const bySec = {}; (D.by_sector || []).forEach(r => (bySec[r.sector] = bySec[r.sector] || []).push(r));
+      $('#sectors').innerHTML = D.sectors.map(s => `<div style="margin:0;padding-bottom:0;border-bottom:0"><div class="sec"><div>${s.sector} <span class="pill ${s.status}">${s.status}</span></div>
   <div class="bar"><i style="width:${s.score}%;background:${s.score >= 65 ? 'var(--g)' : s.score >= 45 ? 'var(--a)' : 'var(--r)'}"></i></div>
   <div class="${cls(s.ret21)}" style="text-align:right" title="score ${s.score}, whales ${s.whales}, hype ${s.hype}">${pct(s.ret21)} 1M · ${s.score}</div></div>
   <div style="font-size:12px">${(bySec[s.sector] || []).map(r => `<span class="pill" style="background:var(--bd);margin:2px 4px 2px 0" title="Buy ${n2(r.entry)} · Stop ${n2(r.stop)} · T2 ${n2(r.t2)}">${r.rank_in_sector}. <b>${r.symbol}</b> ${n2(r.entry)} <span class="${cls(r.ret21)}">${pct(r.ret21, 0)}</span></span>`).join('') || '<span class="sub">no qualifying stocks today</span>'}</div></div>`).join('');
-        { const [c, h, d, i] = botStatus(m); $('#status').innerHTML = `<div class="card" style="border-left:5px solid ${c};padding:10px 14px"><b style="color:${c}">● ${h}</b> &nbsp;${d}<div class="sub">${i}</div></div>` }
-        const b = D.backtest;
-        $('#bt').innerHTML = b && ('overall_v1' in b) ? (() => {
-          const u = b.universe_net_ret;
-          const row = (n, x) => x ? `<tr><td class="l">${n}</td><td>${x.trades}</td><td>${pct(x.win_rate, 0)}</td><td class="${cls(x.gross_ret)}">${pct(x.gross_ret, 2)}</td><td class="${cls(x.avg_ret)}">${pct(x.avg_ret, 2)}</td><td>${x.avg_r}</td><td>${x.profit_factor ?? '—'}</td><td class="dn">${pct(x.max_dd, 1)}</td><td>${pct(x.t1_hit, 0)}</td><td>${pct(x.stopped, 0)}</td></tr>` : `<tr><td class="l">${n}</td><td>0</td><td colspan="8" class="l">no trades</td></tr>`;
-          return `<h2>Track record — how these rules did on past data</h2><p class="d">${b.signal_days} signal days (${b.first} → ${b.last}), ${b.hold_days}-session max hold. Net = after ${b.cost_pct.toFixed(2)}% round-trip cost and ${b.slippage_pct}% entry slippage; Win rate, Avg R, Profit Factor and Max Drawdown are net. Buying every liquid stock averaged <b class="${cls(u)}">${u == null ? '—' : pct(u, 2)}</b> net. ${b.note}</p><div class="scroll"><table><tr><th class="l">Book</th><th>Trades</th><th>Win rate</th><th>Gross Avg</th><th>Net Avg</th><th>Avg R</th><th>Profit Factor</th><th>Max DD</th><th>T1 hit</th><th>Stopped</th></tr>${row('Top 5 overall — Before (v1)', b.overall_v1)}${row('Top 5 overall — After (v2)', b.overall)}${Object.entries(b.by_type || {}).map(([k, v]) => row('· v2 ' + k, v)).join('')}${row('Sector leaders', b.sector_leaders)}${Object.entries(b.potential || {}).map(([h, v]) => row('Potential, ' + h + '-session hold', v)).join('')}</table></div>`
-        })() : b ? '<p class="d">Track record will appear after the next scanner run.</p>' : '';
-        $('#tabs').innerHTML = Object.keys(TABS).map(k => `<button class="${k === tab ? 'on' : ''}" onclick="tab='${k}';sortKey=null;render()">${TABS[k].t} (${(D[k] || []).length})</button>`).join('');
-        const T = TABS[tab]; $('#th').textContent = T.t; $('#td').textContent = T.d;
-        let rows = (D[tab] || []).map(r => ({ ...r, qty: qtyOf(r) })); if (HIDE && T.c.some(c => c[0] === 'qty')) rows = rows.filter(r => r.qty > 0); if (sortKey) rows.sort((a, b) => (a[sortKey] > b[sortKey] ? 1 : -1) * sortDir);
-        $('#tbl').innerHTML = '<tr>' + T.c.map(c => `<th class="${c[2] === 'l' ? 'l' : ''}" onclick="sortKey='${c[0]}';sortDir=${sortKey === null ? -1 : -sortDir};render()">${c[1]}</th>`).join('') + '</tr>' +
-          (rows.length ? rows.map(r => `<tr class="${r.qty === 0 && T.c.some(c => c[0] === 'qty') ? 'zero' : ''}">` + T.c.map(c => { const f = typeof c[2] === 'function' ? c[2] : (x => x); const v = r[c[0]]; return `<td class="${c[2] === 'l' ? 'l' : ''} ${c[3] === 'c' ? cls(v) : ''}">${c[2] === 'l' ? v : f(v)}</td>` }).join('') + '</tr>').join('') : '<tr><td colspan="12" class="l">Nothing to show — no stock passed the rules (or all have Qty 0 and are hidden). That is a valid result.</td></tr>');
+      { const [c, h, d, i] = botStatus(m); $('#status').innerHTML = `<div class="card" style="border-left:5px solid ${c};padding:10px 14px"><b style="color:${c}">● ${h}</b> &nbsp;${d}<div class="sub">${i}</div></div>` }
+      const b = D.backtest;
+      $('#bt').innerHTML = b && ('overall_v1' in b) ? (() => {
+        const u = b.universe_net_ret;
+        const row = (n, x) => x ? `<tr><td class="l">${n}</td><td>${x.trades}</td><td>${pct(x.win_rate, 0)}</td><td class="${cls(x.gross_ret)}">${pct(x.gross_ret, 2)}</td><td class="${cls(x.avg_ret)}">${pct(x.avg_ret, 2)}</td><td>${x.avg_r}</td><td>${x.profit_factor ?? '—'}</td><td class="dn">${pct(x.max_dd, 1)}</td><td>${pct(x.t1_hit, 0)}</td><td>${pct(x.stopped, 0)}</td></tr>` : `<tr><td class="l">${n}</td><td>0</td><td colspan="8" class="l">no trades</td></tr>`;
+        return `<h2>Track record — how these rules did on past data</h2><p class="d">${b.signal_days} signal days (${b.first} → ${b.last}), ${b.hold_days}-session max hold. Net = after ${b.cost_pct.toFixed(2)}% round-trip cost and ${b.slippage_pct}% entry slippage; Win rate, Avg R, Profit Factor and Max Drawdown are net. Buying every liquid stock averaged <b class="${cls(u)}">${u == null ? '—' : pct(u, 2)}</b> net. ${b.note}</p><div class="scroll"><table><tr><th class="l">Book</th><th>Trades</th><th>Win rate</th><th>Gross Avg</th><th>Net Avg</th><th>Avg R</th><th>Profit Factor</th><th>Max DD</th><th>T1 hit</th><th>Stopped</th></tr>${row('Top 5 overall — Before (v1)', b.overall_v1)}${row('Top 5 overall — After (v2)', b.overall)}${Object.entries(b.by_type || {}).map(([k, v]) => row('· v2 ' + k, v)).join('')}${row('Sector leaders', b.sector_leaders)}${Object.entries(b.potential || {}).map(([h, v]) => row('Potential, ' + h + '-session hold', v)).join('')}</table></div>`
+      })() : b ? '<p class="d">Track record will appear after the next scanner run.</p>' : '';
+      $('#tabs').innerHTML = Object.keys(TABS).map(k => `<button class="${k === tab ? 'on' : ''}" onclick="tab='${k}';sortKey=null;render()">${TABS[k].t} (${(D[k] || []).length})</button>`).join('');
+      const T = TABS[tab]; $('#th').textContent = T.t; $('#td').textContent = T.d;
+      let rows = (D[tab] || []).map(r => ({ ...r, qty: qtyOf(r) })); if (HIDE && T.c.some(c => c[0] === 'qty')) rows = rows.filter(r => r.qty > 0); if (sortKey) rows.sort((a, b) => (a[sortKey] > b[sortKey] ? 1 : -1) * sortDir);
+      $('#tbl').innerHTML = '<tr>' + T.c.map(c => `<th class="${c[2] === 'l' ? 'l' : ''}" onclick="sortKey='${c[0]}';sortDir=${sortKey === null ? -1 : -sortDir};render()">${c[1]}</th>`).join('') + '</tr>' +
+        (rows.length ? rows.map(r => `<tr class="${r.qty === 0 && T.c.some(c => c[0] === 'qty') ? 'zero' : ''}">` + T.c.map(c => { const f = typeof c[2] === 'function' ? c[2] : (x => x); const v = r[c[0]]; return `<td class="${c[2] === 'l' ? 'l' : ''} ${c[3] === 'c' ? cls(v) : ''}">${c[2] === 'l' ? v : f(v)}</td>` }).join('') + '</tr>').join('') : '<tr><td colspan="12" class="l">Nothing to show — no stock passed the rules (or all have Qty 0 and are hidden). That is a valid result.</td></tr>');
+    }
+    fetch('latest.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { D = j; render() } }).catch(() => { });
+    async function boot() {
+      for (const u of ['latest.json', 'public/latest.json']) {
+        try { const r = await fetch(u, { cache: 'no-store' }); if (r.ok) { D = await r.json(); return render() } } catch (e) { }
       }
-      fetch('latest.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { D = j; render() } }).catch(() => { });
-      async function boot() {
-        for (const u of ['latest.json', 'public/latest.json']) {
-          try { const r = await fetch(u, { cache: 'no-store' }); if (r.ok) { D = await r.json(); return render() } } catch (e) { }
+      $('#banner').innerHTML = '<div class="banner"><b>This is the unbuilt template.</b> Run <code>python build_site.py</code> and open <code>public/index.html</code> (or open your live site link).</div>';
+    }
+    D ? render() : boot();
+    // ───── live bot-run tracker (GitHub Actions API, no login needed for public repos) ─────
+    const REPO = 'Hatib027/nse-chart';
+    let RUN = null, runTimer = null;
+    const fmtDur = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') };
+    function runProgress(job, firstRun) {
+      const steps = (job && job.steps) || []; if (!steps.length) return { pct: 3, step: 'starting', n: 0, total: 0 };
+      const w = s => /nse_scanner/.test(s.name) ? 70 : 3, est = firstRun ? 480 : 150, tot = steps.reduce((a, s) => a + w(s), 0);
+      let done = 0, cur = null;
+      for (const s of steps) {
+        if (s.status === 'completed') done += w(s); else if (s.status === 'in_progress') {
+          cur = s;
+          const el = s.started_at ? (Date.now() - new Date(s.started_at)) / 1000 : 0; done += w(s) * Math.min(el / (/nse_scanner/.test(s.name) ? est : 10), .95)
         }
-        $('#banner').innerHTML = '<div class="banner"><b>This is the unbuilt template.</b> Run <code>python build_site.py</code> and open <code>public/index.html</code> (or open your live site link).</div>';
       }
-      D ? render() : boot();
-      // ───── live bot-run tracker (GitHub Actions API, no login needed for public repos) ─────
-      const REPO = 'Hatib027/nse-chart';
-      let RUN = null, runTimer = null;
-      const fmtDur = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') };
-      function runProgress(job, firstRun) {
-        const steps = (job && job.steps) || []; if (!steps.length) return { pct: 3, step: 'starting', n: 0, total: 0 };
-        const w = s => /nse_scanner/.test(s.name) ? 70 : 3, est = firstRun ? 480 : 150, tot = steps.reduce((a, s) => a + w(s), 0);
-        let done = 0, cur = null;
-        for (const s of steps) {
-          if (s.status === 'completed') done += w(s); else if (s.status === 'in_progress') {
-            cur = s;
-            const el = s.started_at ? (Date.now() - new Date(s.started_at)) / 1000 : 0; done += w(s) * Math.min(el / (/nse_scanner/.test(s.name) ? est : 10), .95)
-          }
-        }
-        return { pct: Math.min(99, Math.round(100 * done / tot)), step: cur ? cur.name.replace(/^Run /, '') : 'finishing', n: steps.filter(s => s.status === 'completed').length, total: steps.length };
-      }
-      function drawRun() {
-        const el = $('#run'); if (!RUN) { el.innerHTML = ''; return }
-        if (RUN.err) { el.innerHTML = `<div class="card sub">Bot run status unavailable (${RUN.err}). Check GitHub → Actions meanwhile.</div>`; return }
-        const r = RUN.run, j = RUN.job, live = r.status !== 'completed', t0 = new Date(r.run_started_at || r.created_at);
-        const el_s = (live ? Date.now() : new Date(r.updated_at)) - t0;
-        if (live) {
-          const p = runProgress(j, RUN.first), eta = Math.max(0, (RUN.first ? 540 : 200) - el_s / 1000);
-          el.innerHTML = `<div class="card" style="border-left:5px solid var(--b);padding:10px 14px"><b style="color:var(--b)">⟳ Bot ${r.status === 'queued' ? 'queued' : 'running'}</b> &nbsp;run #${r.run_number} (${r.event === 'push' ? 'started by push' : r.event === 'schedule' ? 'scheduled' : 'manual'}) · step ${p.n}/${p.total}: <i>${p.step}</i>
+      return { pct: Math.min(99, Math.round(100 * done / tot)), step: cur ? cur.name.replace(/^Run /, '') : 'finishing', n: steps.filter(s => s.status === 'completed').length, total: steps.length };
+    }
+    function drawRun() {
+      const el = $('#run'); if (!RUN) { el.innerHTML = ''; return }
+      if (RUN.err) { el.innerHTML = `<div class="card sub">Bot run status unavailable (${RUN.err}). Check GitHub → Actions meanwhile.</div>`; return }
+      const r = RUN.run, j = RUN.job, live = r.status !== 'completed', t0 = new Date(r.run_started_at || r.created_at);
+      const el_s = (live ? Date.now() : new Date(r.updated_at)) - t0;
+      if (live) {
+        const p = runProgress(j, RUN.first), eta = Math.max(0, (RUN.first ? 540 : 200) - el_s / 1000);
+        el.innerHTML = `<div class="card" style="border-left:5px solid var(--b);padding:10px 14px"><b style="color:var(--b)">⟳ Bot ${r.status === 'queued' ? 'queued' : 'running'}</b> &nbsp;run #${r.run_number} (${r.event === 'push' ? 'started by push' : r.event === 'schedule' ? 'scheduled' : 'manual'}) · step ${p.n}/${p.total}: <i>${p.step}</i>
    <div class="bar" style="height:12px;margin:8px 0"><i style="width:${p.pct}%;background:var(--b)"></i></div>
    <div class="sub">${p.pct}% · elapsed ${fmtDur(el_s / 1000)} · ~${eta > 5 ? fmtDur(eta) + ' left' : 'almost done'} (${RUN.first ? 'first run downloads ~230 days of data, ~5–10 min' : 'daily runs take ~3 min'}) · <a href="${r.html_url}" target="_blank">live logs</a></div></div>`;
-        } else if (r.conclusion === 'success') {
-          el.innerHTML = `<div class="sub" style="margin-bottom:10px">Last bot run #${r.run_number}: ✔ succeeded in ${fmtDur(el_s / 1000)} · ${new Date(r.updated_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST · <a href="${r.html_url}" target="_blank">logs</a></div>`;
-        } else {
-          const f = j && (j.steps || []).find(s => s.conclusion === 'failure');
-          el.innerHTML = `<div class="card" style="border-left:5px solid var(--r);padding:10px 14px"><b style="color:var(--r)">✖ Bot run #${r.run_number} ${r.conclusion}</b> after ${fmtDur(el_s / 1000)}<div class="sub">Cause: ${f ? 'failed at step “' + f.name.replace(/^Run /, '') + '”' : 'run was ' + r.conclusion + ' (see logs)'}${f && /nse_scanner/.test(f.name) ? ' — usually NSE blocked or had no data (HTTP 403/404), or workflow permission missing' : ''}${f && /Commit/.test(f.name) ? ' — set Settings → Actions → General → Workflow permissions = Read and write' : ''} · <a href="${r.html_url}" target="_blank">open logs</a></div></div>`;
+      } else if (r.conclusion === 'success') {
+        el.innerHTML = `<div class="sub" style="margin-bottom:10px">Last bot run #${r.run_number}: ✔ succeeded in ${fmtDur(el_s / 1000)} · ${new Date(r.updated_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST · <a href="${r.html_url}" target="_blank">logs</a></div>`;
+      } else {
+        const f = j && (j.steps || []).find(s => s.conclusion === 'failure');
+        el.innerHTML = `<div class="card" style="border-left:5px solid var(--r);padding:10px 14px"><b style="color:var(--r)">✖ Bot run #${r.run_number} ${r.conclusion}</b> after ${fmtDur(el_s / 1000)}<div class="sub">Cause: ${f ? 'failed at step “' + f.name.replace(/^Run /, '') + '”' : 'run was ' + r.conclusion + ' (see logs)'}${f && /nse_scanner/.test(f.name) ? ' — usually NSE blocked or had no data (HTTP 403/404), or workflow permission missing' : ''}${f && /Commit/.test(f.name) ? ' — set Settings → Actions → General → Workflow permissions = Read and write' : ''} · <a href="${r.html_url}" target="_blank">open logs</a></div></div>`;
+      }
+    }
+    let runEtag = null;
+    async function pollRun() {
+      clearTimeout(runTimer);
+      try {
+        const a = await fetch(`https://api.github.com/repos/${REPO}/actions/runs?per_page=30`, { headers: runEtag ? { 'If-None-Match': runEtag } : {} });   // 304 replies are free (not rate-limited)
+        if (a.status === 403 || a.status === 429) {
+          const reset = +a.headers.get('x-ratelimit-reset') || 0, wait = reset ? Math.max(30, reset - Date.now() / 1000) : 600;
+          RUN = { err: `GitHub API rate limit reached (60 requests/hour per IP) — retrying automatically at ${new Date(Date.now() + wait * 1000).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })} IST. Open GitHub → Actions for live status now` };
+          drawRun(); runTimer = setTimeout(pollRun, wait * 1000 + 2000); return
         }
+        if (a.status === 404) throw new Error('HTTP 404 — repo is private or name wrong (' + REPO + ')');
+        let r;
+        if (a.status === 304 && RUN && RUN.run) r = RUN.run;
+        else { if (!a.ok) throw new Error('HTTP ' + a.status); runEtag = a.headers.get('etag'); const all = (await a.json()).workflow_runs; drawActions(all); r = all[0] }
+        if (!r) { RUN = { err: 'no bot run yet — push the code or click Run workflow on GitHub' }; drawRun(); runTimer = setTimeout(pollRun, 120000); return }
+        let job = RUN && RUN.job && RUN.run && RUN.run.id === r.id && r.status === 'completed' ? RUN.job : null;
+        if (!job) { try { const jr = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${r.id}/jobs`); if (jr.ok) job = (await jr.json()).jobs[0] } catch (e) { } }
+        RUN = { run: r, job, first: !!(D && D.meta && D.meta.demo) }; drawRun();
+        runTimer = setTimeout(pollRun, r.status === 'completed' ? 300000 : 30000);
+      } catch (e) { RUN = { err: String(e.message || e) }; drawRun(); runTimer = setTimeout(pollRun, 300000) }
+    }
+    setInterval(() => { if (RUN && RUN.run && RUN.run.status !== 'completed') drawRun() }, 1000);
+    if (typeof window !== 'undefined' && location.protocol.startsWith('http')) pollRun();
+  </script>
+
+  <script>
+    /* ── theme toggle (persists; dark default) ── */
+    function applyTheme() {
+      var t = localStorage.getItem('theme');
+      if (!t) t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+      var b = document.getElementById('themebtn');
+      if (b) b.textContent = (t === 'dark' ? '☾' : '☀');
+    }
+    function toggleTheme() {
+      var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+      var next = cur === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('theme', next);
+      applyTheme();
+    }
+    applyTheme();
+
+    /* ── icon rail: smooth scroll to sections ── */
+    document.querySelectorAll('.rail button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.querySelectorAll('.rail button').forEach(function (x) { x.classList.remove('on') });
+        b.classList.add('on');
+        var id = b.getAttribute('data-goto');
+        if (id === 'top') { window.scrollTo({ top: 0, behavior: 'smooth' }); return }
+        var el = document.getElementById(id);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+
+    /* ── momentum sparkline from 21D / 5D / 1D returns ── */
+    function sparkFor(r) {
+      var a = [-(r.ret21 || 0), -(r.ret5 || 0), -(r.ret1 || 0), 0];
+      var mn = Math.min.apply(null, a), mx = Math.max.apply(null, a), rng = (mx - mn) || 1e-9;
+      var W = 46, H = 15, P = 1.6;
+      var pts = a.map(function (v, i) {
+        return [P + i * (W - 2 * P) / (a.length - 1), H - P - ((v - mn) / rng) * (H - 2 * P)];
+      });
+      var d = pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1) }).join(' ');
+      var c = (r.ret21 || 0) >= 0 ? 'var(--up)' : 'var(--dn)';
+      return '<svg class="spk" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="21-day, 5-day and 1-day momentum">' +
+        '<title>21D / 5D / 1D momentum</title>' +
+        '<polyline points="' + d + '" fill="none" stroke="' + c + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+    }
+
+    /* ── decorate table rows with sparkline ── */
+    function decorateTables() {
+      var tbl = document.getElementById('tbl'); if (!tbl) return;
+      var arr = (typeof D !== 'undefined' && D && D[tab]) || [];
+      var bySym = {}; arr.forEach(function (r) { bySym[r.symbol] = r });
+      Array.prototype.slice.call(tbl.rows, 1).forEach(function (tr) {
+        if (tr.dataset.search === undefined) tr.dataset.search = (tr.textContent || '').toLowerCase();
+        var td = tr.cells[0];
+        if (!td || td.querySelector('.spk')) return;
+        var sym = (td.textContent || '').trim().split(/\s+/)[0];
+        var r = bySym[sym]; if (!r) return;
+        td.insertAdjacentHTML('afterbegin', sparkFor(r));
+      });
+    }
+
+    /* ── client-side search across the active table ── */
+    function applyFilter() {
+      var q = (document.getElementById('q') || {}).value || '';
+      var qq = q.trim().toLowerCase();
+      var tbl = document.getElementById('tbl'); if (!tbl) return;
+      Array.prototype.slice.call(tbl.rows, 1).forEach(function (tr) {
+        var hay = (tr.dataset.search !== undefined ? tr.dataset.search : (tr.textContent || '')).toLowerCase();
+        tr.style.display = (!qq || hay.indexOf(qq) > -1) ? '' : 'none';
+      });
+    }
+
+    (function () {
+      var q = document.getElementById('q');
+      if (q) q.addEventListener('input', applyFilter);
+
+      /* hook render() so decoration + filter re-apply on every tab/sort/input change */
+      if (typeof window.render === 'function') {
+        var orig = window.render;
+        window.render = function () {
+          var out = orig.apply(this, arguments);
+          decorateTables(); applyFilter();
+          return out;
+        };
       }
-      let runEtag = null;
-      async function pollRun() {
-        clearTimeout(runTimer);
-        try {
-          const a = await fetch(`https://api.github.com/repos/${REPO}/actions/runs?per_page=30`, { headers: runEtag ? { 'If-None-Match': runEtag } : {} });   // 304 replies are free (not rate-limited)
-          if (a.status === 403 || a.status === 429) {
-            const reset = +a.headers.get('x-ratelimit-reset') || 0, wait = reset ? Math.max(30, reset - Date.now() / 1000) : 600;
-            RUN = { err: `GitHub API rate limit reached (60 requests/hour per IP) — retrying automatically at ${new Date(Date.now() + wait * 1000).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })} IST. Open GitHub → Actions for live status now` };
-            drawRun(); runTimer = setTimeout(pollRun, wait * 1000 + 2000); return
-          }
-          if (a.status === 404) throw new Error('HTTP 404 — repo is private or name wrong (' + REPO + ')');
-          let r;
-          if (a.status === 304 && RUN && RUN.run) r = RUN.run;
-          else { if (!a.ok) throw new Error('HTTP ' + a.status); runEtag = a.headers.get('etag'); const all = (await a.json()).workflow_runs; drawActions(all); r = all[0] }
-          if (!r) { RUN = { err: 'no bot run yet — push the code or click Run workflow on GitHub' }; drawRun(); runTimer = setTimeout(pollRun, 120000); return }
-          let job = RUN && RUN.job && RUN.run && RUN.run.id === r.id && r.status === 'completed' ? RUN.job : null;
-          if (!job) { try { const jr = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${r.id}/jobs`); if (jr.ok) job = (await jr.json()).jobs[0] } catch (e) { } }
-          RUN = { run: r, job, first: !!(D && D.meta && D.meta.demo) }; drawRun();
-          runTimer = setTimeout(pollRun, r.status === 'completed' ? 300000 : 30000);
-        } catch (e) { RUN = { err: String(e.message || e) }; drawRun(); runTimer = setTimeout(pollRun, 300000) }
-      }
-      setInterval(() => { if (RUN && RUN.run && RUN.run.status !== 'completed') drawRun() }, 1000);
-      if (typeof window !== 'undefined' && location.protocol.startsWith('http')) pollRun();
-    </script>
-  </body>
+      decorateTables(); applyFilter();
+      setTimeout(function () { decorateTables(); applyFilter() }, 400);
+    })();
+  </script>
+
+</body>
 
 </html>
