@@ -1,11 +1,11 @@
 {
  "meta": {
   "run_date": "2026-12-24",
-  "today_status": "not_published",
+  "today_status": "download_failed",
   "run_log": [
    {
-    "time": "2026-12-24 14:19",
-    "status": "not_published",
+    "time": "2026-12-24 14:27",
+    "status": "download_failed",
     "asof": "2026-12-23"
    },
    {
@@ -30,7 +30,7 @@
    }
   ],
   "asof": "2026-12-23",
-  "generated": "2026-12-24 14:26 IST",
+  "generated": "2026-12-24 14:35 IST",
   "universe": 1424,
   "advancers": 810,
   "decliners": 603,
@@ -50,7 +50,11 @@
   "deals_used": 200,
   "sessions": 236,
   "new_session": false,
-  "warnings": []
+  "warnings": [
+   "! 2026-12-24 HTTP 403",
+   "! BULK deals: HTTP Error 403: Forbidden",
+   "! BLOCK deals: HTTP Error 403: Forbidden"
+  ]
  },
  "sectors": [
   {
