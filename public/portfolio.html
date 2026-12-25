@@ -721,6 +721,7 @@
     }
     .chip input[type=text], .chip select, td input[type=date] { background: transparent; color: inherit; border: 0; font: inherit; color-scheme: light dark; }
     .chip select option { color: #000; background: #fff; }
+    .chip input[type=date], td input[type=number], td select { background: transparent; color: inherit; border: 0; font: inherit; color-scheme: light dark; }
   </style>
 </head>
 <body>
@@ -749,6 +750,8 @@
       </section>
 
       <div id="elite" style="display:contents"></div>
+
+      <section class="card" id="journal"><h2>Trade journal and mistake tracker</h2><p class="d">Saved only in this browser.</p><p class="dn" id="jmsg" role="alert"></p><div id="jbody"></div></section>
 
     </div>
   </div>
@@ -1469,6 +1472,151 @@
             <td class="l">${m ? esc(m.sector) + (m.sector_status ? ' · ' + esc(m.sector_status) : '') : '—'}</td><td class="l">${m ? (m.close > m.ema50 ? '<span class="up">Above</span>' : '<span class="dn">Below</span>') : '—'}</td><td>${m ? m.stop.toFixed(2) : '—'}</td><td class="l">${flags}</td></tr>`;
         }).join('');
       }
+      // ───── trade journal and mistake tracker ─────
+      const JKEY = 'journal', TAGS = ['', 'Pullback', 'Breakout', 'News/Tip', 'Averaging Down'];
+      let J = { fills: [], manual: [], notes: {} }, jMsg = '', jEdit = null;
+      try { const s = JSON.parse(localStorage.getItem(JKEY)); if (s) J = { ...J, ...s } } catch (e) { }
+      const jSave = () => { try { localStorage.setItem(JKEY, JSON.stringify(J)) } catch (e) { jMsg = 'This browser could not save the journal. It will be lost when you close the page.' } };
+      const isoDate = v => { const m = /^(\d\d)[-/](\d\d)[-/](\d{4})/.exec(v || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d\d-\d\d/.test(v || '') ? v.slice(0, 10) : '' };
+
+      function jImport(text) {
+        const lines = csvRows(text), h = lines.findIndex(r => r.includes('symbol') && r.includes('trade_type'));
+        if (h < 0) throw new Error('This is not a Zerodha tradebook CSV (no symbol and trade_type columns).');
+        const col = n => lines[h].indexOf(n), seenIds = new Set(J.fills.map(f => f.id)), count = {};
+        let added = 0, skipped = 0;
+        lines.slice(h + 1).forEach(r => {
+          const get = n => (r[col(n)] || '').trim(), sym = get('symbol').toUpperCase(), side = get('trade_type').toLowerCase();
+          const date = isoDate(get('trade_date')), qty = Number(get('quantity')), price = Number(get('price')), seg = get('segment');
+          if (!sym || !date || !(qty > 0) || !(price > 0) || !['buy', 'sell'].includes(side) || (seg && seg !== 'EQ')) { skipped++; return }
+          const base = [get('trade_id'), date, sym, side, qty, price, get('order_execution_time')].join('|');
+          count[base] = (count[base] || 0) + 1;
+          const id = base + '|' + count[base];
+          if (!seenIds.has(id)) { J.fills.push({ id, sym, date, side, qty, price }); added++ }
+        });
+        jMsg = `${added} new fills imported` + (skipped ? `, ${skipped} rows skipped (not equity or unreadable)` : '') + '.';
+      }
+      // same-day buys and sells pair first (intraday), the rest first in, first out
+      function jMatch() {
+        const by = {}, out = {}; let unmatched = 0;
+        J.fills.forEach(f => ((by[f.sym] ??= {})[f.date] ??= []).push({ ...f }));
+        const add = (sym, bd, sd, qty, bp, sp) => {
+          const t = out[[sym, bd, sd].join('|')] ??= { sym, bd, sd, qty: 0, cost: 0, value: 0 };
+          t.qty += qty; t.cost += qty * bp; t.value += qty * (sp || 0);
+        };
+        Object.entries(by).forEach(([sym, days]) => {
+          const open = [];
+          Object.keys(days).sort().forEach(date => {
+            const buys = days[date].filter(f => f.side === 'buy'), sells = days[date].filter(f => f.side === 'sell');
+            const pair = (from, s) => {
+              for (const b of from) {
+                const q = Math.min(b.qty, s.qty); if (q <= 0) continue;
+                add(sym, b.date, s.date, q, b.price, s.price); b.qty -= q; s.qty -= q;
+              }
+            };
+            sells.forEach(s => pair(buys, s));
+            sells.forEach(s => { pair(open, s); unmatched += s.qty });
+            open.push(...buys.filter(b => b.qty > 0));
+          });
+          open.filter(b => b.qty > 0).forEach(b => add(sym, b.date, '', b.qty, b.price));
+        });
+        const list = Object.entries(out).map(([key, t]) => ({ ...t, key, bp: t.cost / t.qty, sp: t.sd ? t.value / t.qty : null, ...(J.notes[key] || {}) }));
+        return { list, unmatched };
+      }
+      function jTrades() {
+        const m = jMatch(), list = [...m.list, ...J.manual.map(t => ({ ...t, key: t.id, manual: true }))];
+        const dp = {};
+        list.forEach(t => { if (t.sd && t.sd !== t.bd) { const k = t.sym + t.sd; dp[k] = (dp[k] || 0) + t.qty } });
+        list.forEach(t => {
+          t.flags = []; if (!t.sd) return;
+          const b = t.bp * t.qty, s = t.sp * t.qty;
+          if (t.sd === t.bd) {
+            const brok = Math.min(20, b * .0003) + Math.min(20, s * .0003), levy = (b + s) * .0000317;
+            t.fees = brok + levy + .18 * (brok + levy) + s * .00025 + b * .00003;
+          } else t.fees = b * BUY + s * SELL + DP * t.qty / dp[t.sym + t.sd];
+          t.gross = s - b; t.net = t.gross - t.fees;
+          const risk = t.stop > 0 && t.stop < t.bp ? (t.bp - t.stop) * t.qty : null;
+          t.R = risk ? t.net / risk : null;
+          if (t.gross > 0 && t.net < .1 * t.gross) t.flags.push(['CHARGE EATER', Math.max(0, -t.net)]);
+          if (t.stop > 0 && t.sp < t.stop) t.flags.push(['STOP BROKEN', (t.stop - t.sp) * t.qty]);
+          if (risk && t.net > 0 && t.gross < risk) t.flags.push(['EARLY EXIT', risk - t.gross]);
+          if (t.tag === 'News/Tip' || t.tag === 'Averaging Down') t.flags.push(['IMPULSE / CHASE', Math.max(0, -t.net)]);
+        });
+        list.sort((a, b) => (b.sd || '9' + b.bd).localeCompare(a.sd || '9' + a.bd));
+        return { list, unmatched: m.unmatched };
+      }
+      const paise = x => (x < 0 ? '−₹' : '₹') + Math.abs(x).toFixed(Math.abs(x) < 100 ? 2 : 0);
+      function drawJournal() {
+        const { list, unmatched } = jTrades(), done = list.filter(t => t.sd);
+        const win = done.filter(t => t.net > 0), loss = done.filter(t => t.net < 0), sum = a => a.reduce((s, t) => s + t.net, 0);
+        const won = sum(win), lost = -sum(loss), withR = done.filter(t => t.R !== null);
+        const leaks = {};
+        done.forEach(t => t.flags.forEach(([n, c]) => { const l = leaks[n] ??= { n: 0, cost: 0 }; l.n++; l.cost += c }));
+        const advice = { 'CHARGE EATER': 'Skip moves too small to cover charges, and aim to hold winners past 2R.', 'STOP BROKEN': 'Place the stop as a GTT the day you buy.', 'IMPULSE / CHASE': 'Buy only planned Pullback or Breakout setups.', 'EARLY EXIT': 'Aim to hold winners past 2R.' };
+        // money actually lost ranks first; an early exit is only a smaller gain
+        const worst = Object.entries(leaks).filter(([n, l]) => n !== 'EARLY EXIT' && l.cost > 0).sort((a, b) => b[1].cost - a[1].cost)[0];
+        const early = leaks['EARLY EXIT'], many = n => `${n} trade${n > 1 ? 's' : ''}`;
+        const summary = !done.length ? 'No closed trades yet. Import your tradebook or log a trade to find your biggest leak.'
+          : worst ? `Your #1 profit leak is <code>${worst[0]}</code>: ${many(worst[1].n)}, ${paise(worst[1].cost)} ${worst[0] === 'STOP BROKEN' ? 'lost beyond your plan' : 'in net loss'}. ${advice[worst[0]]}`
+          : early ? `${many(early.n)} closed below 1R, ${paise(early.cost)} short of it. ${advice['EARLY EXIT']}`
+          : lost ? `No flagged mistakes. Your losses total ${paise(lost)}; compare the average loser with the average winner.` : 'No flagged mistakes and no net losses so far.';
+        const noStop = done.filter(t => !(t.stop > 0)).length;
+        const k = (v, l) => `<div class="k"><b>${v}</b><span>${l}</span></div>`;
+        const e = jEdit ? J.manual.find(t => t.id === jEdit) || {} : {};
+        const f = (id, label, type, v) => `<label class="chip">${label} <input id="j_${id}" type="${type}"${type === 'number' ? ' step="any" min="0" inputmode="decimal"' : ''} value="${esc(v ?? '')}"></label>`;
+        const opts = v => TAGS.map(t => `<option value="${t}"${t === (v || '') ? ' selected' : ''}>${t || 'No tag'}</option>`).join('');
+        el('jbody').innerHTML = `<div class="card" style="border-left:5px solid ${worst ? 'var(--r)' : 'var(--bd)'};padding:10px 14px">${summary}</div>`
+          + (done.length ? '<div class="kpis">' + k(pct(win.length / done.length, 0), `True win rate (${win.length} of ${done.length})`) + k(win.length ? paise(won / win.length) : '—', 'Avg winner')
+            + k(loss.length ? paise(lost / loss.length) : '—', 'Avg loser') + k(withR.length ? (withR.reduce((s, t) => s + t.R, 0) / withR.length).toFixed(2) + 'R' : '—', `Avg R-multiple (${withR.length} with stop)`)
+            + k(lost ? (won / lost).toFixed(2) : won ? 'No losses' : '—', 'Profit factor') + k(paise(sum(done)), 'True net P&amp;L') + '</div>' : '')
+          + Object.entries(leaks).map(([n, l]) => `<span class="chip">${n}: ${l.n} · ${paise(l.cost)}${n === 'EARLY EXIT' ? ' short of 1R' : ''}</span> `).join('')
+          + (noStop ? `<p class="sub">${many(noStop)} without a stop: add it in the table to get R-multiple and stop checks.</p>` : '')
+          + `<h2 style="margin-top:16px">${jEdit ? 'Edit trade' : 'Log a trade'}</h2>`
+          + f('sym', 'Stock', 'text', e.sym) + f('bd', 'Buy date', 'date', e.bd) + f('bp', 'Buy price', 'number', e.bp) + f('qty', 'Qty', 'number', e.qty)
+          + f('sd', 'Sell date', 'date', e.sd) + f('sp', 'Sell price', 'number', e.sp) + f('stop', 'Planned stop ₹', 'number', e.stop)
+          + `<label class="chip">Setup <select id="j_tag">${opts(e.tag)}</select></label><button type="button" class="chip" data-j="save">${jEdit ? 'Save changes' : 'Add trade'}</button>`
+          + `<p class="sub">Leave both sell fields empty for an open trade.</p><label class="chip">Zerodha tradebook CSV <input type="file" id="jfile" accept=".csv"></label>`
+          + (list.length ? '<button type="button" class="chip" data-j="clear">Clear journal</button>' : '')
+          + (jMsg ? `<p class="sub">${esc(jMsg)}</p>` : '')
+          + (unmatched ? `<p class="sub">${AMB(`${unmatched} sold shares have no matching buy and are left out. Import the earlier tradebook too.`)}</p>` : '')
+          + (list.length ? tbl(['Stock', 'Bought', 'Sold', 'Qty', 'Gross', 'Charges', 'True net', 'R', 'Stop ₹', 'Setup', 'Flags', ''], list.map(t => tr([
+            esc(t.sym), `${t.bp.toFixed(2)}<br><span class="sub">${t.bd}</span>`, t.sd ? `${t.sp.toFixed(2)}<br><span class="sub">${t.sd}</span>` : 'Open', t.qty,
+            t.sd ? paise(t.gross) : '—', t.sd ? paise(t.fees) : '—', t.sd ? `<span class="${t.net >= 0 ? 'up' : 'dn'}">${paise(t.net)}</span>` : '—', t.sd && t.R !== null ? t.R.toFixed(2) : '—',
+            `<input type="number" step="any" min="0" style="width:80px" aria-label="Stop for ${esc(t.sym)}" data-key="${esc(t.key)}" data-field="stop" value="${t.stop || ''}">`,
+            `<select aria-label="Setup for ${esc(t.sym)}" data-key="${esc(t.key)}" data-field="tag">${opts(t.tag)}</select>`,
+            t.flags.map(([n]) => n === 'EARLY EXIT' ? AMB(n) : `<span class="dn">${n}</span>`).join('<br>') || '—',
+            t.manual ? `<button type="button" class="chip" data-j="edit" data-id="${esc(t.key)}">Edit</button><button type="button" class="chip" data-j="del" data-id="${esc(t.key)}">Delete</button>` : ''])).join('')) : '')
+          + '<p class="sub">Charges are estimates for NSE equity at current Zerodha rates; same-day trades use intraday rates. Splits and bonuses are not adjusted. Do not log by hand a trade you also import, or it counts twice. Flag totals can overlap.</p>';
+      }
+      el('journal').onclick = e => {
+        const b = e.target.closest && e.target.closest('[data-j]'); if (!b) return;
+        const act = b.dataset.j, id = b.dataset.id; jMsg = '';
+        if (act === 'edit') jEdit = id;
+        else if (act === 'del') { if (b.textContent !== 'Confirm delete') { b.textContent = 'Confirm delete'; return } J.manual = J.manual.filter(t => t.id !== id); jEdit = null; jSave() }
+        else if (act === 'clear') { if (b.textContent !== 'Confirm: erase all trades') { b.textContent = 'Confirm: erase all trades'; return } J = { fills: [], manual: [], notes: {} }; jEdit = null; jSave() }
+        else {
+          const v = n => el('j_' + n).value.trim();
+          const t = { id: jEdit || 'm' + Date.now(), sym: v('sym').toUpperCase(), bd: v('bd'), bp: +v('bp'), qty: +v('qty'), sd: v('sd'), sp: v('sp') ? +v('sp') : null, stop: +v('stop') || null, tag: v('tag') };
+          const bad = !t.sym || !t.bd || !(t.bp > 0) || !Number.isInteger(t.qty) || !(t.qty > 0) ? 'Enter stock, buy date, buy price and a whole quantity.'
+            : !t.sd !== !(t.sp > 0) ? 'Enter both sell date and sell price, or neither.' : t.sd && t.sd < t.bd ? 'Sell date is before buy date.' : '';
+          if (bad) { el('jmsg').textContent = bad; return }   // keep what was typed
+          J.manual = [...J.manual.filter(x => x.id !== t.id), t]; jEdit = null; jSave();
+        }
+        drawJournal();
+      };
+      el('journal').onchange = async e => {
+        const x = e.target;
+        if (x.id === 'jfile') {
+          if (!x.files[0]) return;
+          try { jImport(await x.files[0].text()); jSave() } catch (err) { jMsg = err.message }
+        } else if (x.dataset.key) {
+          const value = x.dataset.field === 'stop' ? +x.value || null : x.value, m = J.manual.find(t => t.id === x.dataset.key);
+          if (m) m[x.dataset.field] = value; else (J.notes[x.dataset.key] ??= {})[x.dataset.field] = value;
+          jSave();
+        } else return;
+        drawJournal();
+      };
+      drawJournal();
+
       el('pffile').onchange = async e => {
         const f = e.target.files[0]; if (!f) return;
         try {
