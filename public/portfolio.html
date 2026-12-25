@@ -829,8 +829,126 @@
       }
       const mean = a => a.reduce((t, x) => t + x, 0) / a.length;
       const cov = (a, b) => { const x = mean(a), y = mean(b); return a.reduce((t, v, i) => t + (v - x) * (b[i] - y), 0) / (a.length - 1) };
+      // ───── institutional-style risk analytics, all from the 120-session returns in quotes.json ─────
+      const RF = 0.065, NEED = 115;   // a few missing days (halts) are tolerated out of 120
+      let shock = -7, stressRows = [], stressValue = 0;
+      const seen = r => r.m && r.m.r ? r.m.r.filter(x => x !== null).length : 0;
+      const sd = a => Math.sqrt(Math.max(0, cov(a, a)));
+      const downside = (a, floor) => Math.sqrt(mean(a.map(x => Math.min(0, x - floor) ** 2)));
+      const bench = () => {
+        const n = quotes.NIFTYBEES;
+        return n && n.r && n.r.filter(x => x !== null).length >= NEED ? { r: n.r, name: 'Nifty 50', note: 'Nifty 50 is measured with the NIFTYBEES ETF.' }
+          : { r: market, name: 'median stock', note: 'Nifty 50 data is not available, so the comparison is with the median stock.' };
+      };
+      // days on which every listed series has a value
+      const common = series => series[0].map((_, i) => i).filter(i => series.every(s => s[i] !== null && s[i] !== undefined));
+      const at = (s, days) => days.map(i => s[i] / 10000);
+      function perf(x) {
+        const excess = mean(x) * 252 - RF, vol = sd(x) * Math.sqrt(252), down = downside(x, RF / 252) * Math.sqrt(252);
+        let level = 1, peak = 1, dd = 0; for (const v of x) { level *= 1 + v; peak = Math.max(peak, level); dd = Math.min(dd, level / peak - 1) }
+        const cagr = level ** (252 / x.length) - 1;
+        return { sharpe: vol > 1e-9 ? excess / vol : null, sortino: down > 1e-9 ? excess / down : null, calmar: dd < -1e-9 ? cagr / -dd : null };
+      }
+      const num = (x, d = 2) => x === null || !isFinite(x) ? 'insufficient data' : x.toFixed(d);
+      const cards = a => '<div class="kpis">' + a.map(x => `<div class="k"><b>${x[0]}</b><span>${x[1]}</span></div>`).join('') + '</div>';
+
+      function perfCards(k) {
+        const b = bench();
+        const have = k && common([b.r, ...k.rows.map(r => r.m.r)]);
+        if (!k || have.length < 60) return '<h2>Risk-adjusted performance</h2><p class="sub">Insufficient data: this needs the price history from the bot run.</p>';
+        const w = k.rows.map(r => r.value / k.total), R = k.rows.map(r => at(r.m.r, have)), B = at(b.r, have);
+        const P = have.map((_, d) => R.reduce((t, x, i) => t + w[i] * x[d], 0));
+        const me = perf(P), them = perf(B), te = sd(P.map((x, i) => x - B[i])) * Math.sqrt(252), beta = cov(B, B) > 0 ? cov(P, B) / cov(B, B) : null;
+        const vs = x => ` · ${b.name}: ${x === null ? '—' : x.toFixed(2)}`;
+        return `<h2>Risk-adjusted performance vs ${b.name}</h2>` + cards([
+          [num(me.sharpe), 'Sharpe' + vs(them.sharpe)], [num(me.sortino), 'Sortino' + vs(them.sortino)], [num(me.calmar), 'Calmar' + vs(them.calmar)],
+          [isFinite(te) ? (100 * te).toFixed(1) + '%' : 'insufficient data', 'Tracking error vs ' + b.name], [num(beta), 'Beta vs ' + b.name]])
+          + `<p class="sub">${b.note} Assumes today's mix was held for ${have.length} sessions, with a 6.5% risk-free rate. About six months is short, so these yearly figures can swing widely. Price only, no dividends.</p>`;
+      }
+
+      function heatmap(rows) {
+        const ok = r => seen(r) >= NEED;
+        const pair = (a, b) => {
+          if (!ok(a) || !ok(b)) return null;
+          const days = common([a.m.r, b.m.r]); if (days.length < 60) return null;
+          const x = at(a.m.r, days), y = at(b.m.r, days), d = sd(x) * sd(y);
+          return d > 0 ? cov(x, y) / d : null;
+        };
+        const shade = c => c > .75 ? 'rgba(239,83,80,.55)' : c > .6 ? 'rgba(240,160,32,.45)' : c > .3 ? 'rgba(139,148,161,.18)' : 'rgba(46,189,133,.28)';
+        const high = [];
+        const body = rows.map((a, i) => `<tr><td class="l">${esc(a.symbol)}</td>` + rows.map((b, j) => {
+          if (i === j) return `<td>${ok(a) ? '1.00' : '—'}</td>`;
+          const c = pair(a, b);
+          if (c === null) return `<td title="insufficient data">—</td>`;
+          if (j > i && c > .65) high.push(`${esc(a.symbol)} and ${esc(b.symbol)} (${c.toFixed(2)})`);
+          const label = `${esc(a.symbol)} and ${esc(b.symbol)}: ${c.toFixed(2)}`;
+          return `<td class="cr" tabindex="0" data-pair="${label}" title="${label}" style="background:${shade(c)};cursor:pointer">${c.toFixed(2)}</td>`;
+        }).join('') + '</tr>').join('');
+        const short = rows.filter(r => !ok(r)).map(r => `${esc(r.symbol)} (${seen(r)} sessions)`);
+        return '<h2 style="margin-top:16px">Correlation heatmap</h2>'
+          + (high.length ? `<div class="banner"><b>⚠ Moving together:</b> ${high.join(', ')}</div>` : '')
+          + '<div class="scroll"><table><tr><th class="l">Stock</th>' + rows.map(r => `<th>${esc(r.symbol)}</th>`).join('') + '</tr>' + body + '</table></div>'
+          + `<p class="sub" id="crmsg">Tap a cell to read the pair. Green is low, grey moderate, amber above 0.60, red above 0.75.</p>`
+          + (short.length ? `<p class="sub">Insufficient data: ${short.join(', ')}.</p>` : '');
+      }
+
+      function stressCard(rows) {
+        const b = bench();
+        stressValue = rows.reduce((t, r) => t + r.value, 0);
+        stressRows = rows.map(r => {
+          const days = seen(r) >= NEED ? common([r.m.r, b.r]) : [];
+          if (days.length >= 60) {
+            const x = at(r.m.r, days), y = at(b.r, days), v = cov(y, y);
+            const base = downside(y, 0) / sd(y), own = downside(x, 0) / sd(x);
+            if (v > 0 && isFinite(base) && base > 0 && isFinite(own)) return { r, beta: cov(x, y) / v, mult: Math.min(1.5, Math.max(1, own / base)), assumed: false };
+          }
+          return { r, beta: 1, mult: 1, assumed: true };
+        });
+        const name = b.name === 'Nifty 50' ? 'Nifty' : 'Median stock';
+        return '<h2 style="margin-top:16px">Stress test</h2><div class="tabs" style="flex-wrap:wrap">'
+          + [[-3, 'Mild pullback'], [-7, 'Correction'], [-15, 'Tail shock']].map(([v, t]) => `<button type="button" data-shock="${v}">${t} (${name} ${v}%)</button>`).join('')
+          + `</div><label class="chip">Custom <input type="range" id="shock" min="-30" max="-1" step="1"> <b id="shockv"></b></label><div id="stress"></div>`
+          + `<p class="sub">Straight-line estimate: fall = ${name} move × beta × downside multiplier (1.0 to 1.5). A negative beta counts as 0. Stocks only, mutual funds are left out. Not a guarantee: gap-downs and lower circuits can be far worse.</p>`;
+      }
+      function drawStress() {
+        if (!el('stress')) return;
+        let loss = 0;
+        const body = stressRows.map(x => {
+          const move = Math.max(-1, shock / 100 * Math.max(0, x.beta) * x.mult), pl = x.r.value * move; loss += pl;
+          return `<tr><td class="l">${esc(x.r.symbol)}${x.assumed ? ' ‡' : ''}</td><td>${x.beta.toFixed(2)}</td><td>${x.mult.toFixed(2)}×</td><td class="dn">${(100 * move).toFixed(1)}%</td><td class="dn">${rs(pl)}</td></tr>`;
+        }).join('');
+        el('shock').value = shock; el('shockv').textContent = shock + '%';
+        document.querySelectorAll('[data-shock]').forEach(btn => btn.classList.toggle('on', +btn.dataset.shock === shock));
+        el('stress').innerHTML = cards([[rs(loss), 'Estimated loss'], [rs(stressValue + loss), 'Stock value left'], [stressValue ? (100 * loss / stressValue).toFixed(1) + '%' : '—', 'Of stock value']])
+          + '<div class="scroll"><table><tr><th class="l">Stock</th><th>Beta</th><th>Downside mult.</th><th>Est. move</th><th>Est. P&amp;L</th></tr>' + body + '</table></div>'
+          + (stressRows.some(x => x.assumed) ? '<p class="sub">‡ insufficient data: beta 1.0 and multiplier 1.0 are assumed.</p>' : '');
+      }
+
+      function riskBudget(rows, k) {
+        const head = '<h2 style="margin-top:16px">Risk budget and equal-risk rebalance</h2>';
+        if (!k) return head + '<p class="sub">Insufficient data: this needs the price history from the bot run.</p>';
+        const vols = k.rows.map(r => sd(at(r.m.r, k.dayList))), inv = vols.map(v => v > 0 ? 1 / v : 0), sum = inv.reduce((a, b) => a + b, 0);
+        const bar = (v, col) => `<div style="height:6px;width:110px;background:var(--bd);border-radius:3px;margin:3px 0"><div style="height:6px;width:${Math.min(100, Math.max(0, v * 100)).toFixed(0)}%;background:${col};border-radius:3px"></div></div>`;
+        let net = 0;
+        const body = rows.map(r => {
+          const i = k.rows.indexOf(r);
+          if (i < 0) return `<tr><td class="l">${esc(r.symbol)}</td><td class="l" colspan="6">insufficient data (${seen(r)} sessions), left unchanged</td></tr>`;
+          const w = r.value / k.total, risk = k.share.find(x => x.symbol === r.symbol).risk, gap = risk - w;
+          const badge = gap > .05 ? '<span class="dn"><b>Risk heavy</b></span>' : gap < -.05 ? '<span class="up">Risk light</span>' : 'Balanced';
+          const qty = sum ? Math.round(inv[i] / sum * k.total / r.price) : r.qty, delta = (qty - r.qty) * r.price; net += delta;
+          return `<tr><td class="l">${esc(r.symbol)}</td><td class="l">${bar(w, 'var(--b)')}${bar(risk, gap > .05 ? 'var(--r)' : 'var(--a)')}</td><td>${(100 * w).toFixed(1)}%</td><td>${(100 * risk).toFixed(1)}%</td><td class="l">${badge}</td><td>${qty} <span class="sub">(now ${r.qty})</span></td><td>${delta > 0 ? 'Buy ' + rs(delta) : delta < 0 ? 'Sell ' + rs(-delta) : '—'}</td></tr>`;
+        }).join('');
+        return head + '<div class="scroll"><table><tr><th class="l">Stock</th><th class="l">Capital / risk</th><th>Capital weight</th><th>Risk share (MCTR)</th><th class="l">Balance</th><th>Equal-risk qty</th><th>Change</th></tr>' + body + '</table></div>'
+          + `<p class="sub">Top bar is money, bottom bar is risk. Equal-risk quantity uses inverse volatility and ignores correlation. Whole shares only: net ${net >= 0 ? 'extra cash needed' : 'cash freed'} about ${rs(Math.abs(net))}, before charges and taxes.</p>`;
+      }
+      function wireRisk() {
+        document.querySelectorAll('[data-shock]').forEach(btn => btn.onclick = () => { shock = +btn.dataset.shock; drawStress() });
+        if (el('shock')) el('shock').oninput = e => { shock = +e.target.value; drawStress() };
+        document.querySelectorAll('.cr').forEach(td => td.onclick = td.onfocus = () => { el('crmsg').textContent = td.dataset.pair });
+        drawStress();
+      }
       function riskEngine(rows) {
-        const have = rows.filter(r => r.m && r.m.r && r.m.r.filter(x => x !== null).length >= 60);
+        const have = rows.filter(r => seen(r) >= NEED);
         if (!have.length) return null;
         const days = market.map((_, i) => i).filter(i => market[i] !== null && have.every(r => r.m.r[i] !== null));
         if (days.length < 60) return null;
@@ -841,7 +959,7 @@
         let level = 1, peak = 1, dd = 0; for (const x of P) { level *= 1 + x; peak = Math.max(peak, level); dd = Math.min(dd, level / peak - 1) }
         const corr = []; for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const d = Math.sqrt(cov(R[i], R[i]) * cov(R[j], R[j])); if (d) corr.push(cov(R[i], R[j]) / d) }
         return {
-          days: days.length, total, count: have.length, vol: Math.sqrt(varP * 252), var95: -tail[tail.length - 1] * total, es95: -mean(tail) * total,
+          rows: have, dayList: days, days: days.length, total, count: have.length, vol: Math.sqrt(varP * 252), var95: -tail[tail.length - 1] * total, es95: -mean(tail) * total,
           beta: cov(M, M) ? cov(P, M) / cov(M, M) : null, dd, corr: corr.length ? mean(corr) : null,
           share: have.map((r, k) => ({ symbol: r.symbol, weight: w[k], risk: varP ? w[k] * cov(R[k], P) / varP : 0 })).sort((a, b) => b.risk - a.risk)
         };
@@ -866,8 +984,8 @@
             [pc(k.vol), 'Yearly volatility'], [rs(k.var95), '1-day loss, 95% VaR'], [rs(k.es95), 'Average of worst 5% days'],
             [k.beta === null ? '—' : k.beta.toFixed(2), 'Beta to median stock'], [(100 * k.dd).toFixed(1) + '%', 'Worst fall, current mix'],
             [k.corr === null ? '—' : k.corr.toFixed(2), 'Avg. correlation']]);
-          h += '<p class="sub">Share of risk vs share of money: ' + k.share.map(x => `${esc(x.symbol)} ${pc(x.risk)} of risk, ${pc(x.weight)} of money`).join(' · ') + '</p>';
-        } else h += '<p class="sub">Volatility, VaR, beta and correlation need price history from the next bot run (quotes.json).</p>';
+        } else h += '<h2>Risk</h2><p class="sub">Insufficient data: volatility, VaR and beta need price history from the bot run (quotes.json), about 115 sessions per stock.</p>';
+        h += perfCards(k) + heatmap(priced) + stressCard(priced) + riskBudget(priced, k);
         if (stopped.length) h += `<p class="sub">If every ATR stop were hit at its level: about ${rs(atRisk)} below today's value (${stopped.length} of ${priced.length} stocks have a stop). Gaps can make it worse.</p>`;
         const odds = priced.filter(r => r.m && r.m.odds);
         if (odds.length) {
@@ -932,7 +1050,7 @@
           return { ...r, m, price, value: price === null ? 0 : r.qty * price };
         }).sort((a, b) => b.value - a.value);
         const pnl = val - inv;
-        el('pfan').innerHTML = targets(rows) + analyse(rows);
+        el('pfan').innerHTML = targets(rows) + analyse(rows); wireRisk();
         el('pfmsg').innerHTML = `${rows.length} holdings · Invested ${rs(inv)} · Value ${rs(val)} · <span class="${pnl >= 0 ? 'up' : 'dn'}">P&amp;L ${rs(pnl)}${inv ? ' (' + (100 * pnl / inv).toFixed(1) + '%)' : ''}</span>`
           + (unpriced ? ` · ${unpriced} without a price, left out of totals` : '')
           + `<br>File loaded ${esc(mem.loaded)}. Reload it after you buy or sell. ` + (quotesAsof ? `Prices: NSE close ${esc(quotesAsof)}.` : 'Scanner prices not available yet, using the prices in your file.') + ' * = price from your file.';
