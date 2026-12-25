@@ -570,6 +570,21 @@ def backtest(hist, sec, args):
 
 
 # ───────────────────────── main ─────────────────────────
+def past_odds(g):
+    """How often this stock was higher N sessions later: all past days, and days on the same side of its 50-EMA as today."""
+    level = (g.close / g.prev_close.replace(0, np.nan)).fillna(1.0).cumprod().reset_index(drop=True)
+    if len(level) < MIN_HISTORY + 5:
+        return None
+    above = level > level.ewm(span=50, adjust=False).mean()
+    out = {}
+    for n in (5, 20, 60):
+        fwd = level.shift(-n) / level - 1
+        sets = {"all": fwd.iloc[MIN_HISTORY:], "like": fwd.iloc[MIN_HISTORY:][above.iloc[MIN_HISTORY:] == above.iloc[-1]]}
+        out[str(n)] = {k: [int(v.count()), round(float((v.dropna() > 0).mean()), 3), round(float(v.median()), 4),
+                           round(float(v.quantile(0.1)), 4)] if v.count() else None for k, v in sets.items()}
+    return out
+
+
 def run(args):
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     if args.demo:
@@ -693,6 +708,8 @@ def run(args):
     bp = lambda s: [None if pd.isna(x) else int(round(x)) for x in s]
     for sym in ret.columns:
         quotes[sym]["r"] = bp(ret[sym])
+    for sym, g in h.groupby("symbol"):
+        quotes[sym]["odds"] = past_odds(g.sort_values("date"))
     (out / "quotes.json").write_text(json.dumps(dict(asof=mkt["asof"], market=bp(ret.median(axis=1)), quotes=quotes),
                                                 separators=(",", ":")))
     hdir = out / "history"; hdir.mkdir(exist_ok=True)

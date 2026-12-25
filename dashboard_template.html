@@ -1274,6 +1274,14 @@
           h += '<p class="sub">Share of risk vs share of money: ' + k.share.map(x => `${esc(x.symbol)} ${pc(x.risk)} of risk, ${pc(x.weight)} of money`).join(' · ') + '</p>';
         } else h += '<p class="sub">Volatility, VaR, beta and correlation need price history from the next bot run (quotes.json).</p>';
         if (stopped.length) h += `<p class="sub">If every ATR stop were hit at its level: about ${rs(atRisk)} below today's value (${stopped.length} of ${priced.length} stocks have a stop). Gaps can make it worse.</p>`;
+        const odds = priced.filter(r => r.m && r.m.odds);
+        if (odds.length) {
+          const cell = (x, n) => !x ? '<td>—</td><td>—</td><td>—</td>' : x[0] < 3 * n ? '<td>too little data</td><td>—</td><td>—</td>'
+            : `<td>${pc(x[1])}</td><td class="${x[2] >= 0 ? 'up' : 'dn'}">${(100 * x[2]).toFixed(1)}%</td><td class="${x[3] >= 0 ? 'up' : 'dn'}">${(100 * x[3]).toFixed(1)}%</td>`;
+          h += '<h2>Past record: how often each stock was higher later</h2><div class="scroll"><table><tr><th class="l">Stock</th><th class="l">After</th><th>Up, all days</th><th>Typical move</th><th>1 in 10 worse than</th><th>Up, days like today</th><th>Typical move</th><th>1 in 10 worse than</th></tr>'
+            + odds.map(r => [5, 20, 60].map(n => `<tr><td class="l">${esc(r.symbol)}</td><td class="l">${n} sessions</td>${cell(r.m.odds[n].all, n)}${cell(r.m.odds[n].like, n)}</tr>`).join('')).join('')
+            + '</table></div><p class="sub">"Days like today" means the same side of the 50-EMA. This counts about a year of past prices or less. The windows overlap, so there is less evidence than it looks. It is not a forecast.</p>';
+        } else h += '<p class="sub">The past up/down record appears after the next bot run.</p>';
         const notes = [];
         if (typeof D !== 'undefined' && D && D.meta && D.meta.pct_above_ema50 < 40) notes.push(`Market is Risk-Off: only ${+D.meta.pct_above_ema50}% of stocks are above their 50-EMA.`);
         priced.forEach(r => {
