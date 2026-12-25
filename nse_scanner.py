@@ -687,7 +687,14 @@ def run(args):
     # market data for every scored stock, so the dashboard can match any holding in the browser (holdings never reach the repo)
     q = df[["symbol", "sector", "sector_status", "close", "ema50", "stop", "hype"]].round(2)
     quotes = {r.pop("symbol"): r for r in json.loads(q.to_json(orient="records"))}
-    (out / "quotes.json").write_text(json.dumps(dict(asof=mkt["asof"], quotes=quotes), separators=(",", ":")))
+    # last 120 daily returns (basis points) for the portfolio risk engine; prev_close keeps splits/bonuses from looking like crashes
+    h = hist[hist.symbol.isin(quotes)]
+    ret = h.assign(r=(h.close / h.prev_close.replace(0, np.nan) - 1) * 10000).pivot_table(index="date", columns="symbol", values="r").tail(120)
+    bp = lambda s: [None if pd.isna(x) else int(round(x)) for x in s]
+    for sym in ret.columns:
+        quotes[sym]["r"] = bp(ret[sym])
+    (out / "quotes.json").write_text(json.dumps(dict(asof=mkt["asof"], market=bp(ret.median(axis=1)), quotes=quotes),
+                                                separators=(",", ":")))
     hdir = out / "history"; hdir.mkdir(exist_ok=True)
     (hdir / f"{asof:%Y%m%d}.json").write_text(json.dumps(dict(meta=mkt, top5_overall=top5_overall, top5=top5)))
     for k in ("top5_overall", "potential_top5", "potential_by_sector", "top5", "by_sector", "whales", "hype", "safe", "swing"):

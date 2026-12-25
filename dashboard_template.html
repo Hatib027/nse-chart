@@ -810,6 +810,7 @@
         <button class="chip" id="pfclear" type="button" hidden>Remove my holdings</button>
         <p class="sub" id="pfmsg"></p>
         <div class="scroll"><table id="pftbl"></table></div>
+        <div id="pfan"></div>
       </section>
 
       <section class="card" id="screens">
@@ -1155,7 +1156,7 @@
     // ───── My portfolio: Kite holdings CSV, kept in this browser only ─────
     (function () {
       const KEY = 'holdings';
-      let mem = null, quotes = {}, quotesAsof = '';
+      let mem = null, quotes = {}, quotesAsof = '', market = [];
       try { mem = JSON.parse(localStorage.getItem(KEY)) } catch (e) { }
       const el = id => document.getElementById(id);
       const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -1187,11 +1188,12 @@
           return new DOMParser().parseFromString(await blob.text(), 'application/xml');
         };
       }
-      async function xlsxRows(buf) {
+      async function xlsxRows(buf, wanted) {
         const get = await unzip(buf), all = (node, tag) => node ? Array.from(node.getElementsByTagNameNS('*', tag)) : [];
         const sheets = all(await get('xl/workbook.xml'), 'sheet');
-        const sheet = sheets.find(x => x.getAttribute('name') === 'Equity') || sheets[0];
-        const rel = all(await get('xl/_rels/workbook.xml.rels'), 'Relationship').find(x => sheet && x.getAttribute('Id') === sheet.getAttribute('r:id'));
+        const sheet = sheets.find(x => x.getAttribute('name') === wanted) || (wanted === 'Equity' ? sheets[0] : null);
+        if (!sheet) return [];
+        const rel = all(await get('xl/_rels/workbook.xml.rels'), 'Relationship').find(x => x.getAttribute('Id') === sheet.getAttribute('r:id'));
         if (!rel) throw new Error('No sheet found in this Excel file.');
         const target = rel.getAttribute('Target'), path = target.startsWith('/') ? target.slice(1) : 'xl/' + target;
         const text = n => all(n, 't').map(t => t.textContent).join('');
@@ -1214,18 +1216,77 @@
         if (h < 0) throw new Error('No Instrument / Symbol column found. Use the CSV downloaded from Kite Holdings.');
         const head = lines[h].map(norm), col = names => head.findIndex(c => names.includes(c));
         const s = col(SYM), q = col(QTY), a = col(AVG), l = col(LTP);
+        const sc = col(['sector']);
         const pledged = head.map((c, i) => c.startsWith('quantitypledged') ? i : -1).filter(i => i >= 0);
         if (q < 0 || a < 0) throw new Error('Quantity or average cost column is missing.');
         const num = v => v === undefined || v === '' ? NaN : Number(v.replace(/,/g, ''));
         const rows = lines.slice(h + 1).map(r => ({
-          symbol: (r[s] || '').toUpperCase().replace(/-(BE|BZ|SM|ST)$/, ''), qty: num(r[q]) + pledged.reduce((t, i) => t + (num(r[i]) || 0), 0), avg: num(r[a]), ltp: l < 0 ? NaN : num(r[l])
+          symbol: (r[s] || '').toUpperCase().replace(/-(BE|BZ|SM|ST)$/, ''), qty: num(r[q]) + pledged.reduce((t, i) => t + (num(r[i]) || 0), 0), avg: num(r[a]), sector: sc < 0 ? '' : r[sc] || '', ltp: l < 0 ? NaN : num(r[l])
         })).filter(r => r.symbol && r.qty > 0 && r.avg >= 0);
         if (!rows.length) throw new Error('No holdings with a quantity above 0 were found.');
         return rows;
       }
+      function parseFunds(lines) {
+        const h = lines.findIndex(r => r.includes('Symbol') && r.includes('Instrument Type'));
+        if (h < 0) return [];
+        const col = n => lines[h].indexOf(n), s = col('Symbol'), t = col('Instrument Type'), q = col('Quantity Available'), l = col('Previous Closing Price');
+        return lines.slice(h + 1).map(r => ({ name: r[s] || '', type: r[t] || 'Fund', value: Number(r[q]) * Number(r[l]) })).filter(f => f.name && f.value > 0);
+      }
+      const mean = a => a.reduce((t, x) => t + x, 0) / a.length;
+      const cov = (a, b) => { const x = mean(a), y = mean(b); return a.reduce((t, v, i) => t + (v - x) * (b[i] - y), 0) / (a.length - 1) };
+      function riskEngine(rows) {
+        const have = rows.filter(r => r.m && r.m.r && r.m.r.filter(x => x !== null).length >= 60);
+        if (!have.length) return null;
+        const days = market.map((_, i) => i).filter(i => market[i] !== null && have.every(r => r.m.r[i] !== null));
+        if (days.length < 60) return null;
+        const total = have.reduce((t, r) => t + r.value, 0), w = have.map(r => r.value / total);
+        const R = have.map(r => days.map(i => r.m.r[i] / 10000)), M = days.map(i => market[i] / 10000);
+        const P = days.map((_, d) => R.reduce((t, x, k) => t + w[k] * x[d], 0));
+        const varP = cov(P, P), sorted = [...P].sort((a, b) => a - b), tail = sorted.slice(0, Math.max(1, Math.floor(P.length * .05)));
+        let level = 1, peak = 1, dd = 0; for (const x of P) { level *= 1 + x; peak = Math.max(peak, level); dd = Math.min(dd, level / peak - 1) }
+        const corr = []; for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const d = Math.sqrt(cov(R[i], R[i]) * cov(R[j], R[j])); if (d) corr.push(cov(R[i], R[j]) / d) }
+        return {
+          days: days.length, total, count: have.length, vol: Math.sqrt(varP * 252), var95: -tail[tail.length - 1] * total, es95: -mean(tail) * total,
+          beta: cov(M, M) ? cov(P, M) / cov(M, M) : null, dd, corr: corr.length ? mean(corr) : null,
+          share: have.map((r, k) => ({ symbol: r.symbol, weight: w[k], risk: varP ? w[k] * cov(R[k], P) / varP : 0 })).sort((a, b) => b.risk - a.risk)
+        };
+      }
+      function analyse(rows) {
+        const priced = rows.filter(r => r.price !== null), eq = priced.reduce((t, r) => t + r.value, 0);
+        if (!eq) return '';
+        const funds = mem.funds || [], mf = funds.reduce((t, f) => t + f.value, 0), pc = x => (100 * x).toFixed(0) + '%';
+        const box = a => '<div class="kpis">' + a.map(x => `<div class="k"><b>${x[0]}</b><span>${x[1]}</span></div>`).join('') + '</div>';
+        const list = a => '<ul style="line-height:1.7">' + a.map(x => `<li>${x}</li>`).join('') + '</ul>';
+        const top = priced[0], eff = 1 / priced.reduce((t, r) => t + (r.value / eq) ** 2, 0);
+        const sectors = {}; priced.forEach(r => { const s = r.sector || (r.m && r.m.sector) || 'Unknown'; sectors[s] = (sectors[s] || 0) + r.value / eq });
+        const stopped = priced.filter(r => r.m), atRisk = stopped.reduce((t, r) => t + Math.max(0, r.price - r.m.stop) * r.qty, 0);
+        let h = '<h2 style="margin-top:18px">Portfolio analysis</h2>' + box([
+          [rs(eq + mf), 'Total value'], [pc(eq / (eq + mf)) + ' / ' + pc(mf / (eq + mf)), 'Stocks / funds'],
+          [pc(top.value / eq), 'Largest: ' + esc(top.symbol)], [eff.toFixed(1) + ' of ' + priced.length, 'Effective no. of stocks']]);
+        h += '<p class="sub">Stock sectors: ' + Object.entries(sectors).sort((a, b) => b[1] - a[1]).map(([s, v]) => esc(s) + ' ' + pc(v)).join(' · ') + '</p>';
+        if (funds.length) h += '<p class="sub">Funds: ' + funds.map(f => esc(f.name) + ' ' + rs(f.value)).join(' · ') + '</p>';
+        const k = riskEngine(priced);
+        if (k) {
+          h += `<h2>Risk (last ${k.days} sessions, ${k.count} of ${priced.length} stocks)</h2>` + box([
+            [pc(k.vol), 'Yearly volatility'], [rs(k.var95), '1-day loss, 95% VaR'], [rs(k.es95), 'Average of worst 5% days'],
+            [k.beta === null ? '—' : k.beta.toFixed(2), 'Beta to median stock'], [(100 * k.dd).toFixed(1) + '%', 'Worst fall, current mix'],
+            [k.corr === null ? '—' : k.corr.toFixed(2), 'Avg. correlation']]);
+          h += '<p class="sub">Share of risk vs share of money: ' + k.share.map(x => `${esc(x.symbol)} ${pc(x.risk)} of risk, ${pc(x.weight)} of money`).join(' · ') + '</p>';
+        } else h += '<p class="sub">Volatility, VaR, beta and correlation need price history from the next bot run (quotes.json).</p>';
+        if (stopped.length) h += `<p class="sub">If every ATR stop were hit at its level: about ${rs(atRisk)} below today's value (${stopped.length} of ${priced.length} stocks have a stop). Gaps can make it worse.</p>`;
+        const notes = [];
+        if (typeof D !== 'undefined' && D && D.meta && D.meta.pct_above_ema50 < 40) notes.push(`Market is Risk-Off: only ${+D.meta.pct_above_ema50}% of stocks are above their 50-EMA.`);
+        priced.forEach(r => {
+          const why = [];
+          if (r.value / eq > .30) why.push('over the 30% per-stock cap your scanner uses');
+          if (r.m) { if (r.m.close <= r.m.ema50) why.push('below its 50-EMA'); if (r.m.sector_status === 'LAGGING') why.push('sector is lagging'); if (r.m.hype) why.push('flagged as hype') }
+          notes.push(`<b>${esc(r.symbol)}</b>: ` + (why.length ? 'check this, ' + why.join(', ') : r.m ? 'no warning from these checks' : 'no scanner data yet'));
+        });
+        return h + '<h2>Checks</h2>' + list(notes) + '<p class="sub">Rule-based checks on past prices, not buy or sell advice.</p>';
+      }
       function draw() {
         el('pfclear').hidden = !mem;
-        if (!mem) { el('pftbl').innerHTML = ''; return }
+        if (!mem) { el('pftbl').innerHTML = el('pfan').innerHTML = ''; return }
         const picks = new Set(((typeof D !== 'undefined' && D && D.top5_overall) || []).map(r => r.symbol));
         let inv = 0, val = 0, unpriced = 0;
         const rows = mem.rows.map(r => {
@@ -1234,6 +1295,7 @@
           return { ...r, m, price, value: price === null ? 0 : r.qty * price };
         }).sort((a, b) => b.value - a.value);
         const pnl = val - inv;
+        el('pfan').innerHTML = analyse(rows);
         el('pfmsg').innerHTML = `${rows.length} holdings · Invested ${rs(inv)} · Value ${rs(val)} · <span class="${pnl >= 0 ? 'up' : 'dn'}">P&amp;L ${rs(pnl)}${inv ? ' (' + (100 * pnl / inv).toFixed(1) + '%)' : ''}</span>`
           + (unpriced ? ` · ${unpriced} without a price, left out of totals` : '')
           + `<br>File loaded ${esc(mem.loaded)}. Reload it after you buy or sell. ` + (quotesAsof ? `Prices: NSE close ${esc(quotesAsof)}.` : 'Scanner prices not available yet, using the prices in your file.') + ' * = price from your file.';
@@ -1248,7 +1310,8 @@
       el('pffile').onchange = async e => {
         const f = e.target.files[0]; if (!f) return;
         try {
-          mem = { rows: parse(/\.xlsx$/i.test(f.name) ? await xlsxRows(await f.arrayBuffer()) : csvRows(await f.text())), loaded: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) };
+          const xl = /\.xlsx$/i.test(f.name), buf = xl ? await f.arrayBuffer() : null;
+          mem = { rows: parse(xl ? await xlsxRows(buf, 'Equity') : csvRows(await f.text())), funds: xl ? parseFunds(await xlsxRows(buf, 'Mutual Funds')) : [], loaded: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) };
           draw();
           try { localStorage.setItem(KEY, JSON.stringify(mem)) } catch (x) { el('pfmsg').innerHTML += '<br>This browser will not save it, so load the file again next time.' }
         } catch (x) { el('pfmsg').textContent = x.message }
@@ -1258,7 +1321,7 @@
       const base = window.render;
       window.render = function () { base.apply(this, arguments); draw() };
       draw();
-      fetch('quotes.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j) { quotes = j.quotes; quotesAsof = j.asof; draw() } }).catch(() => { });
+      fetch('quotes.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j) { quotes = j.quotes; quotesAsof = j.asof; market = j.market || []; draw() } }).catch(() => { });
     })();
   </script>
 </body>
