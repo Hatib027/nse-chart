@@ -721,6 +721,16 @@
     }
   </style>
   <script>
+    // Runs before all other scripts, so it can report a syntax or startup error in any of them.
+    window.addEventListener('error', function (e) {
+      if (/-extension:/.test(e.filename || '')) return;
+      var b = document.createElement('div'); b.id = 'scripterr';
+      b.style.cssText = 'margin:12px;padding:12px;border:2px solid #ef5350;border-radius:10px;color:#ef5350;font:14px sans-serif;word-break:break-word';
+      b.textContent = 'Script error: ' + e.message + ' (line ' + e.lineno + ', column ' + e.colno + ')';
+      document.body.prepend(b);
+    });
+  </script>
+  <script>
     (function () {
       try {
         var t = localStorage.getItem('theme');
