@@ -36,6 +36,9 @@ jobs:
         run: |
           pip install yfinance
           python fetch_fundamentals.py
+      - name: Swing signals
+        continue-on-error: true
+        run: python swing_engine.py signals
       - name: Commit (Netlify redeploys on push)
         run: |
           git config user.name "nse-bot"
