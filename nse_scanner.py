@@ -121,7 +121,18 @@ def load_history(cache: Path, end: date, calendar_days=330, polite_sleep=0.6, of
         d -= timedelta(days=1)
     if not frames:
         sys.exit("No bhavcopy data loaded. Check network / NSE availability.")
-    return pd.concat(frames).sort_values(["symbol", "date"]).reset_index(drop=True)
+    return drop_repeated_days(pd.concat(frames).sort_values(["symbol", "date"]).reset_index(drop=True))
+
+
+def drop_repeated_days(hist: pd.DataFrame) -> pd.DataFrame:
+    """Drop a day whose prices and volumes are all identical to the day before (a holiday served as a copy)."""
+    sig = {d: int(pd.util.hash_pandas_object(g[["symbol", "close", "qty"]], index=False).sum())
+           for d, g in hist.groupby("date")}
+    days = sorted(sig)
+    copies = [d for prev, d in zip(days, days[1:]) if sig[d] == sig[prev]]
+    for d in copies:
+        warn(f"  ! {d:%d-%b-%Y} repeats the previous session; ignored")
+    return hist[~hist.date.isin(copies)].reset_index(drop=True)
 
 
 def load_sectors(path: Path) -> pd.DataFrame:
@@ -978,7 +989,8 @@ def run(args):
         print(table[["trades", "days", "win_rate", "gross_ret", "avg_ret", "avg_r", "profit_factor", "max_dd"]].to_string())
     print(f"Whales {len(payload['whales'])} | Hype {len(payload['hype'])} | Safe {len(payload['safe'])} | "
           f"Swing {len(payload['swing'])}  -> {out/'latest.json'}")
-    publish_v3_scan(full_hist, sec, out, args.account, asof, demo=args.demo)
+    # V3 needs 253+ sessions (prior 252-session high); the 330-day window only holds about 237
+    publish_v3_scan(year if year is not None else full_hist, sec, out, args.account, asof, demo=args.demo)
 
 
 if __name__ == "__main__":

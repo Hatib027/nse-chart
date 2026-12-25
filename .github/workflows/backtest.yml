@@ -2,7 +2,7 @@ name: swing-backtest
 on:
   push:                       # runs on the first push, and again only if the strategy changes
     branches: [master, main]
-    paths: ['swing_engine.py', '.github/workflows/backtest.yml']
+    paths: ['swing_engine.py', 'v3_engine.py', 'v3_backtest.py', '.github/workflows/backtest.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -19,10 +19,14 @@ jobs:
       - run: pip install pandas numpy
       - run: python -m unittest test_swing -v
       - run: python swing_engine.py backtest --years 5
+      - name: V3 backtest
+        continue-on-error: true
+        run: python v3_backtest.py --years 5
       - run: |
           git config user.name "nse-bot"
           git config user.email "bot@users.noreply.github.com"
           git add public/data/swing_backtest.json
+          if [ -f public/data/v3_backtest.json ]; then git add public/data/v3_backtest.json; fi
           git diff --cached --quiet && exit 0
           git commit -m "swing backtest"
           git pull --rebase -X theirs
