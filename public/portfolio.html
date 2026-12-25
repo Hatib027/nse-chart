@@ -1479,16 +1479,21 @@
       const jSave = () => { try { localStorage.setItem(JKEY, JSON.stringify(J)) } catch (e) { jMsg = 'This browser could not save the journal. It will be lost when you close the page.' } };
       const isoDate = v => { const m = /^(\d\d)[-/](\d\d)[-/](\d{4})/.exec(v || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d\d-\d\d/.test(v || '') ? v.slice(0, 10) : '' };
 
-      function jImport(text) {
-        const lines = csvRows(text), h = lines.findIndex(r => r.includes('symbol') && r.includes('trade_type'));
-        if (h < 0) throw new Error('This is not a Zerodha tradebook CSV (no symbol and trade_type columns).');
+      // Excel may store a date as a day number
+      const xlDate = v => /^\d{5}(\.\d+)?$/.test(v) ? new Date((Math.floor(+v) - 25569) * 864e5).toISOString().slice(0, 10) : isoDate(v);
+      function jImport(rows) {
+        // CSV says trade_date, Excel says Trade Date: treat them alike
+        const lines = rows.map(r => Array.from(r, x => String(x ?? '').trim()));
+        lines.forEach((r, i) => { const k = r.map(x => x.toLowerCase().replace(/\s+/g, '_')); if (k.includes('symbol') && k.includes('trade_type')) lines[i] = k });
+        const h = lines.findIndex(r => r.includes('symbol') && r.includes('trade_type'));
+        if (h < 0) throw new Error('This is not a Zerodha tradebook (no Symbol and Trade Type columns).');
         const col = n => lines[h].indexOf(n), seenIds = new Set(J.fills.map(f => f.id)), count = {};
         let added = 0, skipped = 0;
         lines.slice(h + 1).forEach(r => {
           const get = n => (r[col(n)] || '').trim(), sym = get('symbol').toUpperCase(), side = get('trade_type').toLowerCase();
-          const date = isoDate(get('trade_date')), qty = Number(get('quantity')), price = Number(get('price')), seg = get('segment');
+          const date = xlDate(get('trade_date')), qty = Number(get('quantity')), price = Number(get('price')), seg = get('segment');
           if (!sym || !date || !(qty > 0) || !(price > 0) || !['buy', 'sell'].includes(side) || (seg && seg !== 'EQ')) { skipped++; return }
-          const base = [get('trade_id'), date, sym, side, qty, price, get('order_execution_time')].join('|');
+          const base = [get('trade_id') || get('order_execution_time'), date, sym, side, qty, price].join('|');
           count[base] = (count[base] || 0) + 1;
           const id = base + '|' + count[base];
           if (!seenIds.has(id)) { J.fills.push({ id, sym, date, side, qty, price }); added++ }
@@ -1574,7 +1579,7 @@
           + f('sym', 'Stock', 'text', e.sym) + f('bd', 'Buy date', 'date', e.bd) + f('bp', 'Buy price', 'number', e.bp) + f('qty', 'Qty', 'number', e.qty)
           + f('sd', 'Sell date', 'date', e.sd) + f('sp', 'Sell price', 'number', e.sp) + f('stop', 'Planned stop ₹', 'number', e.stop)
           + `<label class="chip">Setup <select id="j_tag">${opts(e.tag)}</select></label><button type="button" class="chip" data-j="save">${jEdit ? 'Save changes' : 'Add trade'}</button>`
-          + `<p class="sub">Leave both sell fields empty for an open trade.</p><label class="chip">Zerodha tradebook CSV <input type="file" id="jfile" accept=".csv"></label>`
+          + `<p class="sub">Leave both sell fields empty for an open trade.</p><label class="chip">Zerodha tradebook (Excel or CSV) <input type="file" id="jfile" accept=".xlsx,.csv"></label>`
           + (list.length ? '<button type="button" class="chip" data-j="clear">Clear journal</button>' : '')
           + (jMsg ? `<p class="sub">${esc(jMsg)}</p>` : '')
           + (unmatched ? `<p class="sub">${AMB(`${unmatched} sold shares have no matching buy and are left out. Import the earlier tradebook too.`)}</p>` : '')
@@ -1607,7 +1612,10 @@
         const x = e.target;
         if (x.id === 'jfile') {
           if (!x.files[0]) return;
-          try { jImport(await x.files[0].text()); jSave() } catch (err) { jMsg = err.message }
+          try {
+            const file = x.files[0];
+            jImport(/\.xlsx$/i.test(file.name) ? await xlsxRows(await file.arrayBuffer(), 'Equity') : csvRows(await file.text())); jSave();
+          } catch (err) { jMsg = err.message }
         } else if (x.dataset.key) {
           const value = x.dataset.field === 'stop' ? +x.value || null : x.value, m = J.manual.find(t => t.id === x.dataset.key);
           if (m) m[x.dataset.field] = value; else (J.notes[x.dataset.key] ??= {})[x.dataset.field] = value;
