@@ -941,7 +941,109 @@
         return head + '<div class="scroll"><table><tr><th class="l">Stock</th><th class="l">Capital / risk</th><th>Capital weight</th><th>Risk share (MCTR)</th><th class="l">Balance</th><th>Equal-risk qty</th><th>Change</th></tr>' + body + '</table></div>'
           + `<p class="sub">Top bar is money, bottom bar is risk. Equal-risk quantity uses inverse volatility and ignores correlation. Whole shares only: net ${net >= 0 ? 'extra cash needed' : 'cash freed'} about ${rs(Math.abs(net))}, before charges and taxes.</p>`;
       }
+      // ───── Monte Carlo, drawdown, regime and position sizer ─────
+      const SIMS = 1000;
+      let horizon = 60, P = null, pValue = 0, pCover = '', allValue = 0;
+      const sizer = { entry: '', stop: '', risk: '1.5' };
+      function seeded(a) { return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+      const quantile = (sorted, q) => { const i = (sorted.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo) };
+      function simulate(n) {
+        const logs = P.map(x => Math.log(1 + Math.max(x, -.99))), mu = mean(logs), sigma = sd(logs), rand = seeded(42);
+        const steps = Array.from({ length: n + 1 }, () => new Float64Array(SIMS));
+        let profit = 0, deep = 0;
+        for (let j = 0; j < SIMS; j++) {
+          let v = pValue, peak = pValue, hit = false; steps[0][j] = v;
+          for (let t = 1; t <= n; t++) {
+            const z = Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+            v *= Math.exp(mu + sigma * z); steps[t][j] = v; peak = Math.max(peak, v); if (v < .9 * peak) hit = true;
+          }
+          if (v > pValue) profit++; if (hit) deep++;
+        }
+        steps.forEach(a => a.sort());
+        const bands = [.05, .25, .5, .75, .95].map(q => steps.map(a => quantile(a, q)));
+        return { bands, profit: profit / SIMS, deep: deep / SIMS };
+      }
+      function chart(series, lo, hi, areas, lines, height) {
+        const span = hi - lo || 1, x = (i, n) => (600 * i / (n - 1)).toFixed(1), y = v => (height - (v - lo) / span * height).toFixed(1);
+        const path = a => a.map((v, i) => `${i ? 'L' : 'M'}${x(i, a.length)},${y(v)}`).join('');
+        const area = (top, bot) => path(top) + bot.map((v, i) => `L${x(i, bot.length)},${y(v)}`).reverse().join('') + 'Z';
+        return `<svg viewBox="0 0 600 ${height}" preserveAspectRatio="none" role="img" style="width:100%;height:${height}px;display:block;margin:8px 0">`
+          + areas.map(([a, b, col, op]) => `<path d="${area(series[a], series[b])}" fill="${col}" fill-opacity="${op}"/>`).join('')
+          + lines.map(([a, col, dash]) => `<path d="${path(series[a])}" fill="none" stroke="${col}" stroke-width="1.5" stroke-dasharray="${dash || ''}" vector-effect="non-scaling-stroke"/>`).join('') + '</svg>';
+      }
+      function drawForecast() {
+        if (!el('mc')) return;
+        document.querySelectorAll('[data-h]').forEach(b => b.classList.toggle('on', +b.dataset.h === horizon));
+        const r = simulate(horizon), end = r.bands.map(b => b[b.length - 1]), flat = r.bands[0].map(() => pValue);
+        const lo = Math.min(...r.bands[0], pValue), hi = Math.max(...r.bands[4], pValue);
+        const names = ['5th · worst realistic', '25th', '50th · median', '75th', '95th · best realistic'];
+        el('mc').innerHTML = cards([[(100 * r.profit).toFixed(0) + '%', 'Probability of profit'], [(100 * r.deep).toFixed(0) + '%', 'Prob. of >10% drawdown'], [rs(end[2]), 'Median expected value']])
+          + chart([...r.bands, flat], lo, hi, [[4, 0, 'var(--b)', .15], [3, 1, 'var(--b)', .28]], [[2, 'var(--b)'], [5, 'var(--a)', '4 4']], 170)
+          + `<p class="sub">Today ${rs(pValue)} (dashed) → ${horizon} sessions. Dark band: middle half. Light band: 5th to 95th.</p>`
+          + '<div class="scroll"><table><tr><th class="l">Percentile</th><th>Ending value</th><th>Change</th></tr>' + names.map((n, i) => `<tr><td class="l">${n}</td><td>${rs(end[i])}</td><td class="${end[i] >= pValue ? 'up' : 'dn'}">${(100 * (end[i] / pValue - 1)).toFixed(1)}%</td></tr>`).join('') + '</table></div>';
+      }
+      function drawdownStats(x) {
+        let level = 1, peak = 1; const dd = [0];
+        for (const v of x) { level *= 1 + v; if (level >= peak * (1 - 1e-12)) peak = level; dd.push(level / peak - 1) }
+        let run = 0, longest = 0, low = 0, lowAt = 0; const recovered = []; let open = false;
+        dd.forEach((d, i) => {
+          if (d < 0) { run++; longest = Math.max(longest, run); if (d < low) { low = d; lowAt = i } }
+          else { if (low < -.03) recovered.push(i - lowAt); run = 0; low = 0 }
+        });
+        open = low < -.03;
+        return { dd, now: -dd[dd.length - 1], max: -Math.min(...dd), longest, recovered, open };
+      }
+      function quantSections(rows, k) {
+        allValue = rows.reduce((t, r) => t + r.value, 0) + (mem.funds || []).reduce((t, f) => t + f.value, 0);
+        P = k ? k.series : null; pValue = k ? k.total : 0;
+        pCover = k ? `${k.count} of ${rows.length} stocks (${rs(k.total)}), mutual funds left out` : '';
+        const none = '<p class="sub">Insufficient data: this needs the price history from the bot run (about 115 sessions per stock).</p>';
+
+        let h = '<h2 style="margin-top:16px">Monte Carlo forecast (1,000 simulations)</h2>';
+        h += P ? '<div class="tabs" style="flex-wrap:wrap">' + [30, 60, 120].map(n => `<button type="button" data-h="${n}">${n} sessions</button>`).join('') + '</div><div id="mc"></div>'
+          + `<p class="sub">Covers ${pCover}. Simulated from past 120 sessions' drift and volatility; markets have fat tails and regime shifts.</p>` : none;
+
+        h += '<h2 style="margin-top:16px">Underwater drawdown and recovery</h2>';
+        if (P) {
+          const s = drawdownStats(P), gain = 1 / (1 - s.now) - 1;
+          const avg = s.recovered.length ? mean(s.recovered).toFixed(0) + ' sessions' : '—';
+          h += chart([s.dd, s.dd.map(() => 0)], Math.min(-s.max, -.01), 0, [[1, 0, 'var(--r)', .25]], [[0, 'var(--r)'], [1, 'var(--bd)']], 120)
+            + `<p class="sub">Fall from the running peak over ${P.length} sessions. Top line 0%, deepest ${(-100 * s.max).toFixed(1)}%.</p>`
+            + cards([[(s.now ? '-' : '') + (100 * s.now).toFixed(1) + '%', `Current drawdown · needs +${(100 * gain).toFixed(1)}% to break even`], [s.longest + ' sessions', 'Longest time below peak'],
+              [avg, s.recovered.length ? `Avg recovery from >3% dips (${s.recovered.length})` : 'Avg recovery: no completed >3% dip']])
+            + `<p class="sub">Recovery is counted from the low of a dip back to the old peak. ${s.open ? 'A dip deeper than 3% is still open and is not in the average. ' : ''}This applies today's mix to past prices, not your actual account history.</p>`;
+        } else h += none;
+
+        h += '<h2 style="margin-top:16px">Market regime and position sizer</h2>';
+        let ratio = null;
+        if (P && sd(P) > 0) ratio = sd(P.slice(-20)) / sd(P);
+        if (ratio === null) h += none;
+        else {
+          const [name, col, note] = ratio < .85 ? ['Quiet / Trending', 'var(--g)', 'Recent swings are smaller than usual.'] : ratio <= 1.2 ? ['Normal', 'var(--bd)', 'Recent swings are close to usual.'] : ['Turbulent / Risk-Off', 'var(--r)', 'Consider cutting position sizes by 25–40%.'];
+          h += `<div class="card" style="border-left:5px solid ${col};padding:10px 14px"><b>Volatility regime: ${name}</b><div class="sub">Last 20 sessions ${(100 * sd(P.slice(-20)) * Math.sqrt(252)).toFixed(1)}% a year vs ${(100 * sd(P) * Math.sqrt(252)).toFixed(1)}% over ${P.length} (ratio ${ratio.toFixed(2)}). ${note} It measures the size of swings, not direction.</div></div>`;
+        }
+        const field = (id, label, key) => `<label class="chip">${label} <input type="number" inputmode="decimal" min="0" step="any" id="${id}" data-k="${key}" value="${esc(sizer[key])}" style="width:90px"></label>`;
+        h += '<div class="filterbar">' + field('sz_entry', 'Entry ₹', 'entry') + field('sz_stop', 'Stop-loss ₹', 'stop') + field('sz_risk', 'Risk per trade %', 'risk') + '</div><div id="sizer"></div>';
+        return h;
+      }
+      function drawSizer() {
+        const out = el('sizer'); if (!out) return;
+        const entry = +sizer.entry, stop = +sizer.stop, risk = +sizer.risk;
+        const say = t => out.innerHTML = `<p class="sub">${t}</p>`;
+        if (!(entry > 0 && stop > 0)) return say(`Enter an entry and a stop-loss price. Portfolio value used: ${rs(allValue)} (stocks and funds).`);
+        if (stop >= entry) return say('The stop-loss must be below the entry price (buy trades only).');
+        if (!(risk > 0 && risk <= 100)) return say('Enter a risk per trade between 0 and 100%.');
+        const qty = Math.floor(allValue * risk / 100 / (entry - stop) + 1e-9), value = qty * entry, share = value / allValue;
+        if (!qty) return say('Max safe quantity is 0: one share would risk more than your limit.');
+        const flag = share > .5 ? ['var(--r)', 'Red: more than half your portfolio in one stock.'] : share > .25 ? ['var(--a)', 'Amber: over 25% of your portfolio in one stock.'] : null;
+        out.innerHTML = cards([[qty.toLocaleString('en-IN'), 'Max safe qty'], [rs(value), 'Position value'], [(100 * share).toFixed(1) + '%', '% of portfolio'], [rs(qty * (entry - stop)), 'Loss if stop-loss hits']])
+          + (flag ? `<div class="banner" style="border-color:${flag[0]}"><b style="color:${flag[0]}">⚠ ${flag[1]}</b> At 25% the quantity would be ${Math.floor(allValue * .25 / entry)}.</div>` : '')
+          + '<p class="sub">Does not check your free cash, charges or gaps below the stop.</p>';
+      }
       function wireRisk() {
+        document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { horizon = +b.dataset.h; drawForecast() });
+        document.querySelectorAll('[data-k]').forEach(i => i.oninput = () => { sizer[i.dataset.k] = i.value; drawSizer() });
+        drawForecast(); drawSizer();
         document.querySelectorAll('[data-shock]').forEach(btn => btn.onclick = () => { shock = +btn.dataset.shock; drawStress() });
         if (el('shock')) el('shock').oninput = e => { shock = +e.target.value; drawStress() };
         document.querySelectorAll('.cr').forEach(td => td.onclick = td.onfocus = () => { el('crmsg').textContent = td.dataset.pair });
@@ -959,7 +1061,7 @@
         let level = 1, peak = 1, dd = 0; for (const x of P) { level *= 1 + x; peak = Math.max(peak, level); dd = Math.min(dd, level / peak - 1) }
         const corr = []; for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const d = Math.sqrt(cov(R[i], R[i]) * cov(R[j], R[j])); if (d) corr.push(cov(R[i], R[j]) / d) }
         return {
-          rows: have, dayList: days, days: days.length, total, count: have.length, vol: Math.sqrt(varP * 252), var95: -tail[tail.length - 1] * total, es95: -mean(tail) * total,
+          rows: have, series: P, dayList: days, days: days.length, total, count: have.length, vol: Math.sqrt(varP * 252), var95: -tail[tail.length - 1] * total, es95: -mean(tail) * total,
           beta: cov(M, M) ? cov(P, M) / cov(M, M) : null, dd, corr: corr.length ? mean(corr) : null,
           share: have.map((r, k) => ({ symbol: r.symbol, weight: w[k], risk: varP ? w[k] * cov(R[k], P) / varP : 0 })).sort((a, b) => b.risk - a.risk)
         };
@@ -985,7 +1087,7 @@
             [k.beta === null ? '—' : k.beta.toFixed(2), 'Beta to median stock'], [(100 * k.dd).toFixed(1) + '%', 'Worst fall, current mix'],
             [k.corr === null ? '—' : k.corr.toFixed(2), 'Avg. correlation']]);
         } else h += '<h2>Risk</h2><p class="sub">Insufficient data: volatility, VaR and beta need price history from the bot run (quotes.json), about 115 sessions per stock.</p>';
-        h += perfCards(k) + heatmap(priced) + stressCard(priced) + riskBudget(priced, k);
+        h += perfCards(k) + heatmap(priced) + stressCard(priced) + riskBudget(priced, k) + quantSections(priced, k);
         if (stopped.length) h += `<p class="sub">If every ATR stop were hit at its level: about ${rs(atRisk)} below today's value (${stopped.length} of ${priced.length} stocks have a stop). Gaps can make it worse.</p>`;
         const odds = priced.filter(r => r.m && r.m.odds);
         if (odds.length) {
