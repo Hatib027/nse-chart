@@ -1024,6 +1024,9 @@
     }
     function render() {
       const m = D.meta;
+      const missing = ['sectors', 'whales', 'hype'].filter(k => !Array.isArray(D[k]));
+      if (missing.length) console.warn('latest.json is missing: ' + missing.join(', '));
+      missing.forEach(k => D[k] = []); m.top_sectors = m.top_sectors || [];
       drawHistory(m); drawActions();
       $('#acct').value = acct(); $('#risk').value = risk(); $('#hide0').checked = HIDE;
       $('#sizenote').textContent = `Qty = the smaller of (risk ₹ ÷ (buy − stop)) , (30% of account ÷ buy) and 1% of daily turnover, rounded down. Max risk per trade now ₹${Math.floor(acct() * risk() / 100 * sizeMult())}. Qty 0 = no new longs in this regime, too expensive, or stop too wide.`;
