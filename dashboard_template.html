@@ -803,6 +803,7 @@
       </section>
 
       <div class="card" id="bt"></div>
+<div class="card" id="swingbt"><h2>5-year swing backtest</h2><p class="sub">Loading…</p></div>
 
       <section class="card" id="actions-card">
         <h2>Today’s bot runs</h2>
@@ -1207,6 +1208,25 @@
     })();
   </script>
 
+<script>
+  // Separate from render(), so an error there cannot hide this panel.
+  fetch('data/swing_backtest.json', { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(b => {
+      const v = (x, s = '') => x === null || x === undefined ? '–' : x + s;
+      const rows = Object.entries(b.results).flatMap(([name, res]) =>
+        [['All years', res.all], ['Out of sample', res.out_of_sample]].map(([period, m]) => m ? '<tr>' +
+          [name, period, v(m.trades), v(m.win_rate, '%'), v(m.profit_factor), v(m.return_, '%'), v(m.nifty_return, '%'), v(m.max_drawdown, '%')]
+            .map(c => '<td style="padding:4px 10px">' + c + '</td>').join('') + '</tr>' : ''));
+      document.getElementById('swingbt').innerHTML = '<h2>5-year swing backtest</h2><p class="sub">' + b.label + ' · ' + b.from_ + ' → ' + b.to + '</p>' +
+        '<div style="overflow-x:auto"><table><tr>' + ['Setup', 'Period', 'Trades', 'Win rate', 'Profit factor', 'Return', 'Nifty', 'Max drawdown']
+          .map(h => '<th style="padding:4px 10px;text-align:left">' + h + '</th>').join('') + '</tr>' + rows.join('') + '</table></div>';
+    })
+    .catch(e => {
+      document.getElementById('swingbt').innerHTML = '<h2>5-year swing backtest</h2><p class="sub">No results available (' + e.message +
+        '). In GitHub, open Actions → swing-backtest → Run workflow.</p>';
+    });
+</script>
 </body>
 
 </html>
