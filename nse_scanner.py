@@ -728,7 +728,38 @@ def live_record(hdir, hist, args):
                 avg_ret=round(float(np.mean(res)), 4), profit_factor=round(gain / loss, 2) if loss else None)
 
 
+def export_winners(hist, sec_map, out):
+    """One-year file for the portfolio page: 252 adjusted daily returns plus latest indicators."""
+    dates = sorted(hist.date.unique())[-252:]
+    stocks = {}
+    for sym, g in hist.groupby("symbol"):
+        g = g.sort_values("date")
+        if len(g) < 200 or g.date.iloc[-1] != dates[-1]:
+            continue
+        ratio = (g.close / g.prev_close.replace(0, np.nan)).fillna(1.0)
+        level = ratio.cumprod()
+        adj = level * g.close.iloc[-1] / level.iloc[-1]          # split/bonus adjusted close
+        f = adj / g.close
+        hi, lo, pc = g.high * f, g.low * f, adj.shift()
+        tr = pd.concat([hi - lo, (hi - pc).abs(), (lo - pc).abs()], axis=1).max(axis=1)
+        turnover = float((g.close * g.qty).tail(20).mean() / 1e7)
+        base_q, base_d = g.qty.iloc[-80:-20].mean(), g.deliv_per.iloc[-80:-20].mean()
+        if sym != "NIFTYBEES" and turnover < MIN_ADTV_CR:
+            continue
+        num = lambda x: round(float(x), 2) if np.isfinite(x) else None
+        ema = lambda n: num(adj.ewm(span=n, adjust=False).mean().iloc[-1])
+        r = pd.Series(((ratio - 1) * 10000).values, index=g.date).reindex(dates)
+        stocks[sym] = dict(
+            sector=str(sec_map.get(sym, "Unknown")), close=num(adj.iloc[-1]), ema10=ema(10), ema20=ema(20), ema200=ema(200),
+            rsi=num(rsi(adj)), atr=num(tr.ewm(alpha=1 / 14, adjust=False).mean().iloc[-1]), low20=num(lo.tail(20).min()),
+            volx=num(g.qty.tail(20).mean() / base_q), delx=num(g.deliv_per.tail(20).mean() / base_d),
+            r=[int(round(x)) if np.isfinite(x) else None for x in r])
+    data = dict(asof=f"{pd.Timestamp(dates[-1]):%Y-%m-%d}", dates=[f"{pd.Timestamp(d):%Y-%m-%d}" for d in dates], stocks=stocks)
+    (out / "winners.json").write_text(json.dumps(data, separators=(",", ":")))
+
+
 def run(args):
+    year = None
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     if args.demo:
         import demo_data
@@ -740,7 +771,8 @@ def run(args):
     else:
         end = datetime.now(IST).date()          # today in IST; a 404 for today just means "not published yet"
         cache = Path(args.cache)
-        hist = load_history(cache, end)
+        year = load_history(cache, end, calendar_days=420)
+        hist = year[year.date >= pd.Timestamp(end) - pd.Timedelta(days=330)]   # other outputs keep their old window
         sec_path = Path(args.sectors)
         asof_ts = hist["date"].max()
         if not args.no_deals:
@@ -870,6 +902,7 @@ def run(args):
         quotes[sym]["r"] = bp(ret[sym])
     for sym, g in h.groupby("symbol"):
         quotes[sym]["odds"] = past_odds(g.sort_values("date"))
+    export_winners(year if year is not None else hist, {k: v.get("sector", "Unknown") for k, v in quotes.items()}, out)
     (out / "quotes.json").write_text(json.dumps(dict(asof=mkt["asof"], market=bp(ret.median(axis=1)), quotes=quotes),
                                                 separators=(",", ":")))
     hdir = out / "history"; hdir.mkdir(exist_ok=True)

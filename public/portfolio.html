@@ -1269,6 +1269,65 @@
           + '<p class="sub">One date per stock. If you bought in several lots, enter the latest date: the holdings file does not list lots. LTCG starts the day after one full year. Dates stay in this browser.</p>';
       }
 
+      // ───── 1-year winners, from winners.json ─────
+      let W = null, winPicks = null;
+      function winScan() {
+        if (winPicks) return winPicks;
+        const nifty = W.stocks.NIFTYBEES;
+        if (!nifty) return null;
+        return winPicks = Object.entries(W.stocks).map(([symbol, s]) => {
+          if (/(BEES|ETF)$|^(LIQUID|GOLDCASE|SILVERCASE)/.test(symbol)) return null;
+          let level = 1, peak = 1, fall = 0, bench = 1, n = 0; const months = {};
+          s.r.forEach((x, i) => {
+            if (x === null) return;
+            n++; level *= 1 + x / 10000; bench *= 1 + (nifty.r[i] || 0) / 10000;
+            peak = Math.max(peak, level); fall = Math.max(fall, 1 - level / peak);
+            const m = W.dates[i].slice(0, 7); months[m] = (months[m] || 1) * (1 + x / 10000);
+          });
+          const last12 = Object.keys(months).sort().slice(-12), green = last12.filter(m => months[m] > 1).length;
+          const ret = level - 1, off = 1 - level / peak;
+          if (n < 200 || !(ret > bench - 1) || green < 7 || fall > .35 || !(s.delx > 1.05) || !(s.volx > 1.1) || !(s.rsi <= 72) || !(s.atr > 0 && s.close > 0)) return null;
+          const status = off <= .04 ? 'break' : off <= .15 && s.close > s.ema200 && s.rsi >= 45 && s.rsi <= 62 && s.close > s.ema10 && s.close > s.ema20 && s.r[s.r.length - 1] > 0 ? 'buy' : null;
+          return status && { symbol, s, status, ret, fall, green, of: last12.length, score: (ret - bench + 1) * green / last12.length / Math.max(fall, .08) };
+        }).filter(Boolean).sort((a, b) => b.score - a.score);
+      }
+      function corrMine(symbol) {
+        const x = quotes[symbol] && quotes[symbol].r; if (!x) return null;
+        const list = eRows.filter(h => h.symbol !== symbol && h.m && h.m.r).map(h => {
+          const d = common([x, h.m.r]); if (d.length < 60) return null;
+          const a = at(x, d), b = at(h.m.r, d), v = sd(a) * sd(b);
+          return v > 0 ? cov(a, b) / v : null;
+        }).filter(c => c !== null);
+        return list.length ? mean(list) : null;
+      }
+      function drawWinners() {
+        const out = el('winout'); if (!out) return;
+        const say = t => out.innerHTML = `<p class="sub">${t}</p>`;
+        if (!W) return say('One-year data is not available yet. It appears after the daily scanner runs with the updated nse_scanner.py.');
+        const scan = winScan();
+        if (!scan) return say('NIFTYBEES history is missing from the one-year file, so returns cannot be compared.');
+        const all = Object.values(quotes).filter(q => q.close > 0 && q.ema50 > 0);
+        const breadth = D && D.meta && D.meta.pct_above_ema50 != null ? D.meta.pct_above_ema50 : all.length ? 100 * all.filter(q => q.close > q.ema50).length / all.length : null;
+        const off = breadth !== null && breadth < 40, risk = off ? .0075 : .015;
+        const total = eRows.reduce((t, r) => t + r.value, 0) + (mem.funds || []).reduce((t, f) => t + (f.value || 0), 0);
+        const list = (off ? [...scan].sort((a, b) => (b.status === 'buy') - (a.status === 'buy')) : scan).slice(0, 8);
+        const note = (off ? `<p class="sub">${AMB('Market is Risk-Off — half size suggested; stick to <code>BUY NOW</code> pullbacks.')}</p>` : '')
+          + `<p class="sub">Data as of ${esc(W.asof)}. Risk per trade ${(risk * 100).toFixed(2)}% of ${rs(total)}; one stock at most 25%.</p>`;
+        if (!list.length) { out.innerHTML = note + '<p class="sub">No stock passes every filter today. Waiting is a valid choice.</p>'; return }
+        out.innerHTML = note + tbl(['Stock &amp; sector', 'Status', '1Y return', '1Y max fall', 'Buy limit', 'Stop loss', 'Qty', 'Target 1', 'Target 2', 'Corr vs mine', ''], list.map(p => {
+          const s = p.s, held = eRows.find(r => r.symbol === p.symbol), buy = s.close * 1.005;
+          let stop = s.low20 < buy - s.atr ? Math.max(s.low20, buy - 2 * s.atr) : buy - 2 * s.atr;
+          stop = Math.max(stop, .05);
+          const R = buy - stop, room = Math.max(0, .25 * total - (held ? held.value : 0));
+          const qty = R > 0 ? Math.max(0, Math.floor(Math.min(total * risk / R, room / buy))) : 0, c = corrMine(p.symbol);
+          return tr([`${esc(p.symbol)}${held ? ' <span class="chip">IN PORTFOLIO</span>' : ''}<br><span class="sub">${esc(s.sector)}</span>`,
+            p.status === 'buy' ? '<span class="up"><b>BUY NOW</b></span>' : '<span style="color:#5b8def"><b>BREAKOUT</b></span>',
+            `${p.ret >= 0 ? '+' : ''}${pct(p.ret, 0)} · ${p.green}/${p.of}`, pct(p.fall, 0), buy.toFixed(2), stop.toFixed(2), qty, (buy + 2 * R).toFixed(2), (buy + 3 * R).toFixed(2),
+            c === null ? '—' : c < .3 ? `<span class="up">${c.toFixed(2)}</span>` : c.toFixed(2),
+            `<button type="button" class="chip" data-sim="${esc(p.symbol)}" data-qty="${qty}"${qty ? '' : ' disabled title="Risk budget or 25% cap allows no shares"'}>Simulate</button>`]);
+        }).join(''));
+      }
+
       function elite(rows) {
         eRows = rows.filter(r => r.price > 0);
         const box = el('elite');
@@ -1280,10 +1339,18 @@
           <label class="chip">Stock <input type="text" id="wisym" list="wilist" autocomplete="off" placeholder="Type a symbol" value="${esc(sim.sym)}"></label><datalist id="wilist">${syms.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
           <label class="chip">Action <select id="wiside"><option value="buy">Buy</option><option value="sell"${sim.side === 'sell' ? ' selected' : ''}>Sell</option></select></label>
           <label class="chip">Quantity <input type="number" id="wiqty" min="1" step="1" inputmode="numeric" value="${esc(sim.qty)}"></label><div id="wiout"></div></section>
+          <section class="card"><h2>1-year proven winners: ready to buy</h2><p class="d">Beat Nifty over a year, 7+ green months, fell 35% or less, with rising volume and delivery. Past strength can reverse; this is a screen, not advice.</p><div id="winout"></div></section>
           <section class="card"><h2>Optimizer: efficient frontier</h2><p class="d">Historical optimization over 120 sessions can overfit past winners; use as a diversification guide, not a prediction.</p>${optHtml}</section>
           <section class="card"><h2>Net breakeven and tax status</h2><div id="taxout"></div></section>`;
-        drawSim(); drawTax();
+        drawSim(); drawTax(); drawWinners();
       }
+      el('elite').onclick = e => {
+        const b = e.target.closest && e.target.closest('[data-sim]'); if (!b) return;
+        Object.assign(sim, { sym: b.dataset.sim, side: 'buy', qty: b.dataset.qty });
+        el('wisym').value = sim.sym; el('wiside').value = 'buy'; el('wiqty').value = sim.qty;
+        drawSim(); el('wisym').closest('section').scrollIntoView({ behavior: 'smooth' });
+      };
+      fetch('winners.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j) { W = j; winPicks = null; drawWinners() } }).catch(() => { });
       el('elite').oninput = e => {
         const k = { wisym: 'sym', wiside: 'side', wiqty: 'qty' }[e.target.id];
         if (k) { sim[k] = e.target.value; drawSim() }
