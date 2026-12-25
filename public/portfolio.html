@@ -729,6 +729,11 @@
       <a href="index.html" class="link">← Dashboard</a>
     </header>
     <div class="wrap">
+      <section class="card" id="buycard">
+        <h2>Which to buy</h2>
+        <div id="buy"><p class="sub">Loading scanner picks…</p></div>
+      </section>
+
       <section class="card" id="pf">
                 <p class="d">Choose your holdings file here: the Excel statement from Zerodha Console, or the CSV from Kite Holdings. The file is read in this
           browser and saved only in this browser. It is not uploaded or committed to GitHub.</p>
@@ -896,7 +901,27 @@
         }).join('');
         return head + body + '</table></div><p class="sub">Targets are 1.5, 2.5, 4, 5.5 and 7 times the stop distance above your average cost, selling about a fifth at each. † = no scanner data yet, so a flat 5% stop distance is used. These are rule-based levels, not predictions. Far targets may never be reached.</p>';
       }
+      // today's scanner output; never invents a pick when the scanner has none
+      function buyList() {
+        if (!D || !D.meta) { el('buy').innerHTML = '<p class="sub">Scanner picks could not be loaded.</p>'; return }
+        const saved = k => { try { return +localStorage.getItem(k) } catch (e) { return 0 } };
+        const acct = saved('acct') || D.meta.account || 16000, risk = saved('risk') || D.meta.max_risk_pct || 1.5;
+        const half = D.meta.pct_above_ema50 >= 40 && D.meta.pct_above_ema50 < 55 ? .5 : 1;
+        const owned = new Set(((mem && mem.rows) || []).map(r => r.symbol));
+        const table = list => '<div class="scroll"><table><tr><th class="l">Stock</th><th class="l">Sector</th><th>Buy near</th><th>Stop loss</th><th>Target 1</th><th>Target 2</th><th>Target 3</th><th>Qty</th></tr>' + list.map(r => {
+          const buy = r.entry ?? r.close, d = buy - r.stop, q = d > 0 ? Math.floor(Math.min(acct * risk / 100 * half / d, acct * .30 / buy)) : 0;
+          return `<tr><td class="l">${esc(r.symbol)}${owned.has(r.symbol) ? ' (you own it)' : ''}</td><td class="l">${esc(r.sector)}</td><td>${(+buy).toFixed(2)}</td><td>${(+r.stop).toFixed(2)}</td><td>${(+r.t1).toFixed(2)}</td><td>${(+r.t2).toFixed(2)}</td><td>${(+r.t3).toFixed(2)}</td><td>${q}</td></tr>`;
+        }).join('') + '</table></div>';
+        const picks = D.top5_overall || [], watch = D.potential_top5 || [];
+        let h = `<p class="d">Scanner data as of ${esc(D.meta.asof)}. Qty assumes a ₹${acct.toLocaleString('en-IN')} account and ${risk}% risk per trade. It does not check your free cash.</p>`;
+        h += picks.length ? '<h2>Buy list</h2>' + table(picks) : `<div class="banner"><b>Nothing to buy from the Top 5 rules today.</b> ${+D.meta.pct_above_ema50}% of stocks are above their 50-EMA.</div>`;
+        const b = D.backtest && D.backtest.potential && D.backtest.potential['10'];
+        if (watch.length) h += '<h2 style="margin-top:16px">Watch only, not a buy list</h2><p class="d">Beaten-down stocks that may be turning.'
+          + (b ? ` In the scanner's own backtest, this list averaged <b class="${b.avg_ret >= 0 ? 'up' : 'dn'}">${(100 * b.avg_ret).toFixed(2)}%</b> per trade after costs (10-session hold).` : '') + '</p>' + table(watch);
+        el('buy').innerHTML = h;
+      }
       function draw() {
+        buyList();
         el('pfclear').hidden = !mem;
         if (!mem) { el('pftbl').innerHTML = el('pfan').innerHTML = ''; return }
         const picks = new Set(((typeof D !== 'undefined' && D && D.top5_overall) || []).map(r => r.symbol));
