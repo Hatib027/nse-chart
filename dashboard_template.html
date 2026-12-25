@@ -835,6 +835,7 @@
     const REPO = 'Hatib027/nse-chart';
     let RUN = null, runTimer = null, runEtag = null;
     function showErr(e) {   // never leave a blank page: show the real error
+      if (/-extension:\/\//.test(String((e && e.stack) || ''))) return;   // browser extensions (e.g. MetaMask), not this page
       let b = document.getElementById('jserr');
       if (!b) { b = document.createElement('div'); b.id = 'jserr'; b.style.cssText = 'margin:12px;padding:12px;border:2px solid #ef5350;border-radius:10px;color:#ef5350;font:14px sans-serif;word-break:break-word'; document.body.prepend(b) }
       b.textContent = 'Dashboard error: ' + ((e && e.message) || e) + ((e && e.stack) ? ' | ' + String(e.stack).split('\n')[1] : '');
