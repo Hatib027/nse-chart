@@ -1126,10 +1126,10 @@
         if (!D || !D.meta) { el('buy').innerHTML = '<p class="sub">Scanner picks could not be loaded.</p>'; return }
         const saved = k => { try { return +localStorage.getItem(k) } catch (e) { return 0 } };
         const acct = saved('acct') || D.meta.account || 16000, risk = saved('risk') || D.meta.max_risk_pct || 1.5;
-        const half = D.meta.pct_above_ema50 >= 40 && D.meta.pct_above_ema50 < 55 ? .5 : 1;
+        const mult = D.meta.size_mult ?? (D.meta.pct_above_ema50 < 40 ? 0 : D.meta.pct_above_ema50 < 55 ? .5 : 1);
         const owned = new Set(((mem && mem.rows) || []).map(r => r.symbol));
         const table = list => '<div class="scroll"><table><tr><th class="l">Stock</th><th class="l">Sector</th><th>Buy near</th><th>Stop loss</th><th>Target 1</th><th>Target 2</th><th>Target 3</th><th>Qty</th></tr>' + list.map(r => {
-          const buy = r.entry ?? r.close, d = buy - r.stop, q = d > 0 ? Math.floor(Math.min(acct * risk / 100 * half / d, acct * .30 / buy)) : 0;
+          const buy = r.entry ?? r.close, d = buy - r.stop, q = d > 0 ? Math.floor(Math.min(acct * risk / 100 * mult / d, acct * .30 / buy, r.adtv_cr ? r.adtv_cr * 1e7 * .01 / buy : Infinity)) : 0;
           return `<tr><td class="l">${esc(r.symbol)}${owned.has(r.symbol) ? ' (you own it)' : ''}</td><td class="l">${esc(r.sector)}</td><td>${(+buy).toFixed(2)}</td><td>${(+r.stop).toFixed(2)}</td><td>${(+r.t1).toFixed(2)}</td><td>${(+r.t2).toFixed(2)}</td><td>${(+r.t3).toFixed(2)}</td><td>${q}</td></tr>`;
         }).join('') + '</table></div>';
         const picks = D.top5_overall || [], watch = D.potential_top5 || [];

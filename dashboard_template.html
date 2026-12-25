@@ -803,6 +803,7 @@
       </section>
 
       <section class="card" id="screens">
+        <p class="sub" id="churn"></p>
         <div class="tabs" id="tabs"></div>
         <h2 id="th"></h2>
         <p class="d" id="td"></p>
@@ -834,11 +835,17 @@
       const a = document.getElementById('actions');
       if (a) a.innerHTML = '<p class="sub">GitHub run list unavailable (' + String(msg).replace(/</g, '&lt;') + '). <a href="https://github.com/' + REPO + '/actions" target="_blank" rel="noopener">Open runs on GitHub</a></p>';
     }
-    const $ = s => document.querySelector(s), pct = (x, d = 1) => (x * 100).toFixed(d) + '%', n2 = x => (+x).toFixed(2);
-    const cls = x => x >= 0 ? 'up' : 'dn';
+    const $ = s => document.querySelector(s), ok = x => x !== null && x !== undefined && isFinite(x), pct = (x, d = 1) => ok(x) ? (x * 100).toFixed(d) + '%' : '—', n2 = x => ok(x) ? (+x).toFixed(2) : '—';
+    const cls = x => !ok(x) ? '' : x >= 0 ? 'up' : 'dn';
+    const factors = (v, r) => {
+      const f = [['Mom', r.f_mom], ['Flow', r.f_flow], ['Qual', r.f_qual], ['Sec', r.f_sec]];
+      if (!f.every(x => ok(x[1]))) return '—';
+      return `<span title="${f.map(x => x[0] + ' ' + x[1]).join(' | ')}" style="display:inline-flex;gap:3px;align-items:flex-end;height:18px">` + f.map(x => `<i style="display:block;width:6px;height:${Math.max(2, x[1] * .18)}px;background:${x[1] >= 67 ? 'var(--g)' : x[1] >= 34 ? 'var(--a)' : 'var(--r)'}"></i>`).join('') + '</span>';
+    };
+    const riskBadge = v => !v ? '—' : `<span class="pill" style="background:var(--bd);color:${v.startsWith('Thin') || v === 'Gap Risk' ? 'var(--r)' : v === 'Medium' ? 'var(--a)' : 'var(--g)'}">${v}</span>`;
     const TABS = {
       top5_overall: {
-        t: 'Top 5 overall', d: 'Up to 5 picks, max 2 per sector; non-hype, trend ≥ 60, safety ≥ 66. SWING first; SAFE only in a LEADING sector with Whale ≥ 65. Sectors must be LEADING/IMPROVING (gate lifts above 60% breadth). Breadth 40–55%: LEADING + SWING + Whale ≥ 60 at half risk. Below 40%: no picks.',
+        t: 'Top 5 overall', d: 'Up to 5 picks, max 2 per sector; non-hype, trend ≥ 60, safety ≥ 66, 20-day turnover ≥ ₹5 Cr, no gap risk; SWING first, then Alpha. Selective regime: LEADING sectors only, half risk. Risk-Off: no picks.',
         c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['pick_type', 'Type', 'l'], ['entry', 'Buy near', n2], ['stop', 'Stop loss', n2], ['t1', 'Target 1', n2], ['t2', 'Target 2', n2], ['t3', 'Target 3', n2], ['risk_pct', 'Risk %', n2], ['qty', 'Qty', x => x], ['whale_score', 'Whale', x => x], ['composite', 'Score', x => x]]
       },
       potential_top5: {
@@ -882,6 +889,48 @@
         c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['sector_status', 'Sector status', 'l'], ['close', 'Close', n2], ['ret21', '1M', x => pct(x), 'c'], ['whale_score', 'Whale', x => x], ['trend_score', 'Trend', x => x], ['safety_score', 'Safety', x => x], ['composite', 'Score', x => x]]
       }
     };
+    TABS.low_beta = {
+      t: 'Low-beta watchlist', d: 'Beta of 0.8 or less, above the 50-EMA, tradable, ranked by Alpha. A watchlist for weak markets, not a buy list.',
+      c: [['symbol', 'Stock', 'l'], ['sector', 'Sector', 'l'], ['close', 'Close', n2], ['beta', 'Beta', n2], ['ret21', '1M', x => pct(x), 'c']]
+    };
+    // every screener table gets alpha, turnover and execution-risk columns; three also get factor bars
+    for (const [k, T] of Object.entries(TABS)) {
+      const add = [['alpha', 'Alpha', x => ok(x) ? x : '—']];
+      if (['top5_overall', 'swing', 'potential', 'low_beta'].includes(k)) add.push(['alpha', 'Mom | Flow | Qual | Sec', factors]);
+      add.push(['adtv_cr', '20D turnover ₹Cr', n2], ['exec_risk', 'Slippage / gap risk', riskBadge]);
+      T.c = T.c.concat(add);
+    }
+    function regimeBar(m) {
+      const g = m.macro;
+      if (!g) return `<div class="banner">${m.pct_above_ema50 < 40 ? '<b>Risk-Off:</b> only ' + m.pct_above_ema50 + '% of stocks are above their 50-EMA. No new longs. ' : ''}The 3-tier regime bar appears after the next bot run.</div>`;
+      const [name, col, note] = { RISK_ON: ['Risk-On', 'var(--g)', 'Normal risk per trade.'], SELECTIVE: ['Selective / Defensive', 'var(--a)', 'Half risk. Top 5 only from LEADING sectors; potential picks must be CONFIRMED.'], RISK_OFF: ['Risk-Off / Cash', 'var(--r)', 'No new swing longs. Use the low-beta watchlist only.'] }[g.regime];
+      const side = x => x === true ? 'above' : x === false ? 'below' : 'n/a';
+      const chips = [
+        ['Breadth', ok(g.breadth) ? g.breadth + '% above 50-EMA' : '—', g.votes.breadth],
+        ['A/D thrust (5D)', ok(g.ad5) ? g.ad5.toFixed(2) : '—', g.votes.thrust],
+        ['Trend · ' + g.trend_on, `${side(g.above_ema50)} 50-EMA, ${side(g.above_ema200)} 200-EMA`, g.votes.trend],
+        ['Volatility 20D / 120D', ok(g.vol_ratio) ? g.vol_ratio.toFixed(2) + (g.votes.volatility < 0 ? ' · expanding' : '') : '—', g.votes.volatility]];
+      return `<div class="card" style="border-left:5px solid ${col};padding:10px 14px"><b style="color:${col}">● ${name}</b> &nbsp;Risk per trade ${(risk() * g.size_mult).toFixed(2)}% (${g.size_mult * 100}% of normal)<div class="sub">${note}</div>`
+        + '<div class="kpis" style="margin:10px 0 0">' + chips.map(c => `<div class="k"><b style="font-size:14px;color:${c[2] > 0 ? 'var(--g)' : c[2] < 0 ? 'var(--r)' : 'inherit'}">${c[1]}</b><span>${c[0]}</span></div>`).join('') + '</div></div>';
+    }
+    function decayTable(b) {
+      const chip = x => {
+        if (!x || !x.trades || x.trades < 10) return '<span class="pill" style="background:var(--bd)">NOT ENOUGH DATA</span>';
+        const pf = x.profit_factor ?? Infinity;
+        const [t, c] = pf >= 1.2 ? ['HEALTHY', 'var(--g)'] : pf >= .9 ? ['WATCH', 'var(--a)'] : ['DECAYING', 'var(--r)'];
+        return `<span class="pill" style="background:var(--bd);color:${c}">${t}</span>`;
+      };
+      const full = { 'Top 5 overall (v3)': b.overall, 'v2 SWING': null, 'Sector leaders': b.sector_leaders, 'Potential': b.potential && b.potential[String(b.hold_days)] };
+      const rows = Object.entries(b.rolling || {}).map(([n, x]) => [n, full[n], x]);
+      rows.push(['Published picks (real, out-of-sample)', null, D.live]);
+      if (!b.rolling) return '';
+      const pf = x => x && x.trades ? (x.profit_factor ?? '—') : '—';
+      const bad = rows.filter(r => r[2] && r[2].trades >= 10 && r[2].profit_factor !== null && r[2].profit_factor < .9).map(r => r[0]);
+      return '<h2 style="margin-top:16px">Alpha decay monitor</h2>' + (bad.length ? `<div class="banner"><b>Do not trade until it recovers:</b> ${bad.join(', ')}.</div>` : '')
+        + '<div class="scroll"><table><tr><th class="l">Strategy</th><th>Full PF</th><th>Last 30: trades</th><th>Last 30: win rate</th><th>Last 30: net avg</th><th>Last 30: PF</th><th class="l">Status</th></tr>'
+        + rows.map(([n, f, x]) => `<tr><td class="l">${n}</td><td>${pf(f)}</td><td>${x && x.trades || 0}</td><td>${x && x.trades ? pct(x.win_rate, 0) : '—'}</td><td class="${x && x.trades ? cls(x.avg_ret) : ''}">${x && x.trades ? pct(x.avg_ret, 2) : '—'}</td><td>${pf(x)}</td><td class="l">${chip(x)}</td></tr>`).join('')
+        + '</table></div><p class="sub">"Last 30" are recent simulated signals, except the published-picks row. HEALTHY: profit factor 1.2 or more. WATCH: 0.9 to 1.2. DECAYING: below 0.9. Fewer than 10 trades is not rated.</p>';
+    }
     function botStatus(m) {
       const IST = ms => new Date(ms + 19800000);               // read UTC fields of this as IST wall-clock
       const now = IST(Date.now()), pad = x => String(x).padStart(2, '0');
@@ -904,11 +953,12 @@
     let tab = 'potential_top5', sortKey = null, sortDir = -1;
     const load = k => { try { return localStorage.getItem(k) } catch (e) { return null } }, save = (k, v) => { try { localStorage.setItem(k, v) } catch (e) { } };
     let ACCT = +load('acct') || 0, RISK = +load('risk') || 0, HIDE = load('hide0') === '1';
-    const regimeOf = b => b >= 55 ? 'BULLISH' : b >= 40 ? 'CHOPPY' : 'RISK_OFF';
     const acct = () => ACCT || D.meta.account || 16000, risk = () => RISK || D.meta.max_risk_pct || 1.5;
+    const sizeMult = () => ok(D.meta.size_mult) ? D.meta.size_mult : D.meta.pct_above_ema50 < 40 ? 0 : D.meta.pct_above_ema50 < 55 ? .5 : 1;   // fallback for data from the older scanner
     function qtyOf(r) {
-      const buy = r.entry ?? r.close, d = buy - r.stop, half = regimeOf(D.meta.pct_above_ema50) === 'CHOPPY' ? .5 : 1;
-      return d > 0 ? Math.floor(Math.min(acct() * risk() / 100 * half / d, acct() * .30 / buy)) : 0
+      const buy = r.entry ?? r.close, d = buy - r.stop;
+      const liquid = ok(r.adtv_cr) ? r.adtv_cr * 1e7 * .01 / buy : Infinity;   // at most 1% of average daily turnover
+      return d > 0 ? Math.max(0, Math.floor(Math.min(acct() * risk() / 100 * sizeMult() / d, acct() * .30 / buy, liquid))) : 0
     }
     for (const [id, f] of [['acct', v => ACCT = +v], ['risk', v => RISK = +v]]) $('#' + id).onchange = e => { const v = Math.max(0, +e.target.value); f(v); save(id, v); render() };
     $('#hide0').onchange = e => { HIDE = e.target.checked; save('hide0', HIDE ? '1' : '0'); render() };
@@ -961,12 +1011,11 @@
       drawActions();
     }
     function render() {
-      const m = D.meta, reg = regimeOf(m.pct_above_ema50);
+      const m = D.meta;
       drawHistory(m); drawActions();
       $('#acct').value = acct(); $('#risk').value = risk(); $('#hide0').checked = HIDE;
-      $('#sizenote').textContent = `Qty = the smaller of (risk ₹ ÷ (buy − stop)) and (30% of account ÷ buy), rounded down. Max risk per trade now ₹${Math.floor(acct() * risk() / 100 * (reg === 'CHOPPY' ? .5 : 1))}${reg === 'CHOPPY' ? ' (0.5R, choppy market)' : ''}. Qty 0 = too expensive or stop too wide.`;
-      $('#regime').innerHTML = reg === 'RISK_OFF' ? `<div class="off">⛔ Risk-Off / Cash Mode — only ${m.pct_above_ema50}% of stocks are above their 50-EMA (below 40%). No Top 5 picks.</div>` :
-        reg === 'CHOPPY' ? `<div class="banner"><b>Choppy market (${m.pct_above_ema50}% above 50-EMA).</b> Only LEADING-sector SWING setups with Whale ≥ 60, at half risk.</div>` : '';
+      $('#sizenote').textContent = `Qty = the smaller of (risk ₹ ÷ (buy − stop)) , (30% of account ÷ buy) and 1% of daily turnover, rounded down. Max risk per trade now ₹${Math.floor(acct() * risk() / 100 * sizeMult())}. Qty 0 = no new longs in this regime, too expensive, or stop too wide.`;
+      $('#regime').innerHTML = regimeBar(m);
       $('#sub').textContent = `Data as of ${m.asof} (NSE EOD bhavcopy, ~6 PM IST) · generated ${m.generated} · account ₹${acct().toLocaleString('en-IN')} · max risk ${risk()}%/trade`;
       $('#banner').innerHTML = m.demo ? '<div class="banner"><b>Demo data.</b> Synthetic prices for layout testing. The daily bot replaces this with real NSE data after its first successful run.</div>' : '';
       const k = [['Universe', m.universe], ['Advancers / Decliners', m.advancers + ' / ' + m.decliners], ['Above 50-EMA', m.pct_above_ema50 + '%'], ['Top sectors', m.top_sectors.slice(0, 3).join(', ')], ['Swing / Safe', (D.swing || []).length + ' / ' + (D.safe || []).length], ['Whales / Hype', D.whales.length + ' / ' + D.hype.length]];
@@ -982,13 +1031,15 @@
       $('#bt').innerHTML = b && ('overall_v1' in b) ? (() => {
         const u = b.universe_net_ret;
         const row = (n, x) => x ? `<tr><td class="l">${n}</td><td>${x.trades}</td><td>${pct(x.win_rate, 0)}</td><td class="${cls(x.gross_ret)}">${pct(x.gross_ret, 2)}</td><td class="${cls(x.avg_ret)}">${pct(x.avg_ret, 2)}</td><td>${x.avg_r}</td><td>${x.profit_factor ?? '—'}</td><td class="dn">${pct(x.max_dd, 1)}</td><td>${pct(x.t1_hit, 0)}</td><td>${pct(x.stopped, 0)}</td></tr>` : `<tr><td class="l">${n}</td><td>0</td><td colspan="8" class="l">no trades</td></tr>`;
-        return `<h2>Track record — how these rules did on past data</h2><p class="d">${b.signal_days} signal days (${b.first} → ${b.last}), ${b.hold_days}-session max hold. Net = after ${b.cost_pct.toFixed(2)}% round-trip cost and ${b.slippage_pct}% entry slippage; Win rate, Avg R, Profit Factor and Max Drawdown are net. Buying every liquid stock averaged <b class="${cls(u)}">${u == null ? '—' : pct(u, 2)}</b> net. ${b.note}</p><div class="scroll"><table><tr><th class="l">Book</th><th>Trades</th><th>Win rate</th><th>Gross Avg</th><th>Net Avg</th><th>Avg R</th><th>Profit Factor</th><th>Max DD</th><th>T1 hit</th><th>Stopped</th></tr>${row('Top 5 overall — Before (v1)', b.overall_v1)}${row('Top 5 overall — After (v2)', b.overall)}${Object.entries(b.by_type || {}).map(([k, v]) => row('· v2 ' + k, v)).join('')}${row('Sector leaders', b.sector_leaders)}${Object.entries(b.potential || {}).map(([h, v]) => row('Potential, ' + h + '-session hold', v)).join('')}</table></div>`
+        return `<h2>Track record — how these rules did on past data</h2><p class="d">${b.signal_days} signal days (${b.first} → ${b.last}), ${b.hold_days}-session max hold. Net = after ${b.cost_pct.toFixed(2)}% round-trip cost and ${b.slippage_pct}% entry slippage; Win rate, Avg R, Profit Factor and Max Drawdown are net. Buying every liquid stock averaged <b class="${cls(u)}">${u == null ? '—' : pct(u, 2)}</b> net. ${b.note}</p><div class="scroll"><table><tr><th class="l">Book</th><th>Trades</th><th>Win rate</th><th>Gross Avg</th><th>Net Avg</th><th>Avg R</th><th>Profit Factor</th><th>Max DD</th><th>T1 hit</th><th>Stopped</th></tr>${row('Top 5 overall — Before (v1)', b.overall_v1)}${row('Top 5 overall — Previous (v2)', b.overall_v2)}${row('Top 5 overall — Now (v3)', b.overall)}${Object.entries(b.by_type || {}).map(([k, v]) => row('· v3 ' + k, v)).join('')}${row('Sector leaders', b.sector_leaders)}${Object.entries(b.potential || {}).map(([h, v]) => row('Potential, ' + h + '-session hold', v)).join('')}</table></div>` + decayTable(b)
       })() : b ? '<p class="d">Track record will appear after the next scanner run.</p>' : '';
       $('#tabs').innerHTML = Object.keys(TABS).map(k => `<button class="${k === tab ? 'on' : ''}" onclick="tab='${k}';sortKey=null;render()">${TABS[k].t} (${(D[k] || []).length})</button>`).join('');
+      const ch = m.churn;
+      $('#churn').innerHTML = ch ? `<b>Daily signal turnover ${ch.pct}%</b> · ${ch.kept} of ${ch.total} Top 10 / Swing names were in the previous session's list. ${ch.pct <= 40 ? 'Stable.' : ch.pct >= 70 ? 'High churn: choppy conditions.' : 'Moderate.'}` : 'Daily signal turnover appears after two sessions of the new scanner.';
       const T = TABS[tab]; $('#th').textContent = T.t; $('#td').textContent = T.d;
       let rows = (D[tab] || []).map(r => ({ ...r, qty: qtyOf(r) })); if (HIDE && T.c.some(c => c[0] === 'qty')) rows = rows.filter(r => r.qty > 0); if (sortKey) rows.sort((a, b) => (a[sortKey] > b[sortKey] ? 1 : -1) * sortDir);
       $('#tbl').innerHTML = '<tr>' + T.c.map(c => `<th class="${c[2] === 'l' ? 'l' : ''}" onclick="sortKey='${c[0]}';sortDir=${sortKey === null ? -1 : -sortDir};render()">${c[1]}</th>`).join('') + '</tr>' +
-        (rows.length ? rows.map(r => `<tr class="${r.qty === 0 && T.c.some(c => c[0] === 'qty') ? 'zero' : ''}">` + T.c.map(c => { const f = typeof c[2] === 'function' ? c[2] : (x => x); const v = r[c[0]]; return `<td class="${c[2] === 'l' ? 'l' : ''} ${c[3] === 'c' ? cls(v) : ''}">${c[2] === 'l' ? v : f(v)}</td>` }).join('') + '</tr>').join('') : '<tr><td colspan="12" class="l">Nothing to show — no stock passed the rules (or all have Qty 0 and are hidden). That is a valid result.</td></tr>');
+        (rows.length ? rows.map(r => `<tr class="${r.qty === 0 && T.c.some(c => c[0] === 'qty') ? 'zero' : ''}">` + T.c.map(c => { const f = typeof c[2] === 'function' ? c[2] : (x => x ?? '—'); const v = r[c[0]]; return `<td class="${c[2] === 'l' ? 'l' : ''} ${c[3] === 'c' ? cls(v) : ''}">${c[2] === 'l' ? (v ?? '—') : f(v, r)}</td>` }).join('') + '</tr>').join('') : '<tr><td colspan="12" class="l">Nothing to show — no stock passed the rules (or all have Qty 0 and are hidden). That is a valid result.</td></tr>');
     }
     fetch('latest.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { D = j; try { render() } catch (e) { showErr(e) } } }).catch(() => { });
     async function boot() {
