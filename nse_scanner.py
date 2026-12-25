@@ -784,6 +784,28 @@ def export_winners(hist, sec_map, out):
     (out / "winners.json").write_text(json.dumps(data, separators=(",", ":")))
 
 
+def publish_v3_scan(full_hist: pd.DataFrame, sec: pd.DataFrame, out: Path, account: float, asof: pd.Timestamp, demo: bool = False) -> None:
+    """Publish independent V3 results after the main NSE scanner has loaded its cache."""
+    target = out / "data" / "v3_dashboard.json"
+    if demo:
+        print("V3 skipped for demo data; no synthetic V3 signals are published.")
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        import v3_engine
+
+        sectors = dict(zip(sec["symbol"].astype(str), sec["sector"].astype(str)))
+        fundamentals_path = target.parent / "fundamentals.json"
+        fundamentals = json.loads(fundamentals_path.read_text()) if fundamentals_path.exists() else {}
+        result = v3_engine.analyze(full_hist, sectors, fundamentals, capital=account, asof=asof)
+        target.write_text(json.dumps(result, allow_nan=False, separators=(",", ":")))
+        print(f"V3 {result['asof']}: {result['regime']['classification']}; "
+              f"{len(result['candidates'])} eligible candidates -> {target}")
+    except Exception as exc:
+        target.unlink(missing_ok=True)
+        print(f"V3 scan not published (main V1/V2 scan remains successful): {exc}", file=sys.stderr)
+
+
 def run(args):
     year = None
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
@@ -956,6 +978,7 @@ def run(args):
         print(table[["trades", "days", "win_rate", "gross_ret", "avg_ret", "avg_r", "profit_factor", "max_dd"]].to_string())
     print(f"Whales {len(payload['whales'])} | Hype {len(payload['hype'])} | Safe {len(payload['safe'])} | "
           f"Swing {len(payload['swing'])}  -> {out/'latest.json'}")
+    publish_v3_scan(full_hist, sec, out, args.account, asof, demo=args.demo)
 
 
 if __name__ == "__main__":
