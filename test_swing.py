@@ -22,6 +22,14 @@ class T(unittest.TestCase):
         prev = np.r_[raw[0], raw[:-1]]; prev[200] /= 2
         self.assertAlmostEqual(s.indicators(bars(raw, prev)).close.iloc[-1], self.c[-1], places=6)
 
+    def test_single_share_target_closes_full_position(self):
+        self.assertEqual(s.target_exit_quantity(1), 1)
+        self.assertEqual(s.target_exit_quantity(0), 0)
+
+    def test_multi_share_target_sells_half(self):
+        self.assertEqual(s.target_exit_quantity(2), 1)
+        self.assertEqual(s.target_exit_quantity(5), 2)
+
     def test_position_size(self):
         self.assertEqual(s.size(1e6, 1e6, 100, 94, 1, 0, 0, 50), 833)      # 0.5% risk
         self.assertEqual(s.size(1e6, 1e6, 100, 94, 0, 0, 0, 50), 0)        # bearish

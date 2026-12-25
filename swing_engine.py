@@ -113,6 +113,14 @@ def signals_on(day, data, member, rs, rspct, regime, allowed):
     return sorted(out, key=lambda r: -r["score"])
 
 
+def target_exit_quantity(qty):
+    """Sell half at 2R; if only one share exists, close the whole position."""
+    qty = int(qty)
+    if qty <= 0:
+        return 0
+    return qty if qty == 1 else qty // 2
+
+
 def size(equity, cash, entry, stop, mult, open_risk, sector_used, turnover_cr):
     per = entry - stop
     if per <= 0 or mult <= 0: return 0
@@ -176,8 +184,14 @@ def backtest(prep, sectors, allowed, capital=1_000_000.0):
                 sell(s, p["qty"], min(x.open, p["stop"]) if p["date"] != day else p["stop"], day, "stop"); continue
             target = p["entry"] + 3 * p["atr"]               # 2R
             if not p["half"] and x.high >= target:
+                exit_qty = target_exit_quantity(p["qty"])
+                fill = max(target, x.open) if p["date"] != day else target
+                if exit_qty:
+                    # A one-share position cannot be partially reduced: take the full 2R exit.
+                    sell(s, exit_qty, fill, day, "2R (full position)" if exit_qty == p["qty"] else "2R")
+                    if s not in pos:
+                        continue
                 p["half"] = True
-                if p["qty"] > 1: sell(s, p["qty"] // 2, max(target, x.open) if p["date"] != day else target, day, "2R")
             p["high"] = max(p["high"], x.close)
             if p["half"]: p["stop"] = max(p["stop"], p["entry"], p["high"] - 2 * x.atr)
             if x.close < x.e50: p["exit"] = "trend broke"
@@ -221,7 +235,13 @@ def report(prep, sectors):
     for name, allowed in [("pullback", {"pullback"}), ("breakout", {"breakout"}), ("combined", {"pullback", "breakout"})]:
         trades, curve = backtest(prep, sectors, allowed)
         cut = curve.index[int(len(curve) * .6)]
-        part = lambda a, b: metrics([t for t in trades if a <= pd.Timestamp(t["exit_date"]) <= b], curve.loc[a:b], prep[1].close)
+        # Attribute closed trades to the period in which the signal was entered.
+        # A trade opened before the OOS boundary remains an in-sample trade even
+        # if its eventual exit occurs during the OOS period.
+        part = lambda a, b: metrics(
+            [t for t in trades if a <= pd.Timestamp(t["entry_date"]) <= b],
+            curve.loc[a:b], prep[1].close
+        )
         out[name] = dict(
             all=part(curve.index[0], curve.index[-1]), in_sample=part(curve.index[0], cut), out_of_sample=part(cut, curve.index[-1]),
             by_year={str(y): part(g.index[0], g.index[-1]) for y, g in curve.groupby(curve.index.year)},

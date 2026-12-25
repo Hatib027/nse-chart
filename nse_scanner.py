@@ -499,7 +499,30 @@ def pick_overall_v1(df, n=5, per_sector=2):
 
 
 def breadth_of(df):
+    """Breadth of the supplied (usually screened) dataframe; useful for legacy comparisons."""
     return float(df.above50.mean()) * 100
+
+
+def market_breadth_of(hist):
+    """Market-wide % above EMA50, calculated before price/liquidity screening.
+
+    Only symbols with at least MIN_HISTORY observations and a bar on the
+    requested as-of date are included. This prevents today's filtered scanner
+    universe from biasing the market-regime vote.
+    """
+    if hist.empty:
+        return 0.0
+    asof = hist["date"].max()
+    above = []
+    for _, g in hist.groupby("symbol", sort=False):
+        g = g.sort_values("date")
+        if len(g) < MIN_HISTORY or g["date"].iloc[-1] != asof:
+            continue
+        close = g["close"].astype(float)
+        ema50 = close.ewm(span=50, adjust=False).mean().iloc[-1]
+        if pd.notna(ema50) and ema50 > 0:
+            above.append(bool(close.iloc[-1] > ema50))
+    return float(np.mean(above) * 100) if above else 0.0
 
 
 def regime_of(breadth):
@@ -624,8 +647,11 @@ def backtest(hist, sec, args):
                 rets.append(c_[i + hold - 1] / o_[i] - 1)
         if rets:
             base.append(float(np.mean(rets)))
+        asof_hist = hist[hist.date <= d]
+        # Keep v2's historical screened-universe breadth for a like-for-like
+        # comparison; v3 regime uses market-wide breadth before screening.
         old = regime_of(breadth_of(df))
-        now = market_regime(hist[hist.date <= d], breadth_of(df))
+        now = market_regime(asof_hist, market_breadth_of(asof_hist))
         books = [("v1", pick_overall_v1(df), hold, 1.0),
                  ("v2", pick_overall_v2(df), hold, 0.5 if old == "CHOPPY" else 1.0),
                  ("overall", pick_overall(df, now["regime"]), hold, now["size_mult"]),
@@ -790,7 +816,9 @@ def run(args):
     hist = hist[hist.symbol.isin(keep)]
 
     df, secs, top_sectors = build(hist, sec, args, deals)
-    breadth = breadth_of(df)
+    # Regime breadth must represent the market, not only stocks surviving
+    # this scanner's price and turnover filters.
+    breadth = market_breadth_of(full_hist)
     macro = market_regime(full_hist, breadth)
     regime, size_mult = macro["regime"], macro["size_mult"]
     # beta to the market over the last 120 sessions, for the low-beta watchlist
@@ -868,7 +896,7 @@ def run(args):
         run_date=f"{now:%Y-%m-%d}", today_status=today_status, run_log=run_log,
         asof=f"{asof:%Y-%m-%d}", generated=datetime.now(IST).strftime("%Y-%m-%d %H:%M IST"),
         universe=int(len(df)), advancers=int((df.ret1 > 0).sum()), decliners=int((df.ret1 < 0).sum()),
-        pct_above_ema50=round(float(df.above50.mean()) * 100, 1), top_sectors=top_sectors,
+        pct_above_ema50=round(breadth, 1), top_sectors=top_sectors,
         demo=bool(args.demo), account=args.account, max_risk_pct=args.max_risk_pct, regime=regime,
         size_mult=size_mult, macro=macro, signals=signals, prev_signals=before, churn=churn,
         deals_used=int(len(deals)) if deals is not None else 0,
