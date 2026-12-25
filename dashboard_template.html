@@ -804,9 +804,9 @@
 
       <section class="card" id="pf">
         <h2>My portfolio</h2>
-        <p class="d">In Kite web, open Holdings and download the CSV, then choose it here. The file is read in this
+        <p class="d">Choose your holdings file here: the Excel statement from Zerodha Console, or the CSV from Kite Holdings. The file is read in this
           browser and saved only in this browser. It is not uploaded or committed to GitHub.</p>
-        <label class="chip">Holdings CSV <input type="file" id="pffile" accept=".csv"></label>
+        <label class="chip">Holdings file <input type="file" id="pffile" accept=".xlsx,.csv"></label>
         <button class="chip" id="pfclear" type="button" hidden>Remove my holdings</button>
         <p class="sub" id="pfmsg"></p>
         <div class="scroll"><table id="pftbl"></table></div>
@@ -1169,18 +1169,56 @@
         }
         out.push(cur); return out.map(s => s.trim());
       }
-      function parse(text) {
-        const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim()).map(cells);
+      // .xlsx is a zip of XML files: read it here, without sending it anywhere or loading a library
+      async function unzip(buf) {
+        const v = new DataView(buf), files = {};
+        let e = buf.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+        if (e < 0) throw new Error('This is not a valid Excel file.');
+        for (let i = 0, p = v.getUint32(e + 16, true); i < v.getUint16(e + 10, true); i++) {
+          const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), n = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true);
+          const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, n));
+          files[name] = { method, size, start: at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true) };
+          p += 46 + n + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+        }
+        return async name => {
+          const f = files[name]; if (!f) return null;
+          let blob = new Blob([new Uint8Array(buf, f.start, f.size)]);
+          if (f.method === 8) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+          return new DOMParser().parseFromString(await blob.text(), 'application/xml');
+        };
+      }
+      async function xlsxRows(buf) {
+        const get = await unzip(buf), all = (node, tag) => node ? Array.from(node.getElementsByTagNameNS('*', tag)) : [];
+        const sheets = all(await get('xl/workbook.xml'), 'sheet');
+        const sheet = sheets.find(x => x.getAttribute('name') === 'Equity') || sheets[0];
+        const rel = all(await get('xl/_rels/workbook.xml.rels'), 'Relationship').find(x => sheet && x.getAttribute('Id') === sheet.getAttribute('r:id'));
+        if (!rel) throw new Error('No sheet found in this Excel file.');
+        const target = rel.getAttribute('Target'), path = target.startsWith('/') ? target.slice(1) : 'xl/' + target;
+        const text = n => all(n, 't').map(t => t.textContent).join('');
+        const shared = all(await get('xl/sharedStrings.xml'), 'si').map(text);
+        return all(await get(path), 'row').map(row => {
+          const out = [];
+          for (const c of all(row, 'c')) {
+            let col = 0; for (const ch of (c.getAttribute('r') || '').replace(/\d/g, '')) col = col * 26 + ch.charCodeAt(0) - 64;
+            const type = c.getAttribute('t'), val = (all(c, 'v')[0] || {}).textContent || '';
+            out[col ? col - 1 : out.length] = (type === 's' ? shared[+val] || '' : type === 'inlineStr' ? text(c) : val).trim();
+          }
+          return Array.from(out, x => x || '');
+        });
+      }
+      const csvRows = text => text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim()).map(cells);
+      function parse(lines) {
         const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
         const SYM = ['instrument', 'symbol', 'tradingsymbol'], QTY = ['qty', 'quantity', 'quantityavailable'], AVG = ['avgcost', 'avgprice', 'averageprice'], LTP = ['ltp', 'previousclosingprice'];
         const h = lines.findIndex(r => r.some(c => SYM.includes(norm(c))));
         if (h < 0) throw new Error('No Instrument / Symbol column found. Use the CSV downloaded from Kite Holdings.');
         const head = lines[h].map(norm), col = names => head.findIndex(c => names.includes(c));
         const s = col(SYM), q = col(QTY), a = col(AVG), l = col(LTP);
+        const pledged = head.map((c, i) => c.startsWith('quantitypledged') ? i : -1).filter(i => i >= 0);
         if (q < 0 || a < 0) throw new Error('Quantity or average cost column is missing.');
         const num = v => v === undefined || v === '' ? NaN : Number(v.replace(/,/g, ''));
         const rows = lines.slice(h + 1).map(r => ({
-          symbol: (r[s] || '').toUpperCase().replace(/-(BE|BZ|SM|ST)$/, ''), qty: num(r[q]), avg: num(r[a]), ltp: l < 0 ? NaN : num(r[l])
+          symbol: (r[s] || '').toUpperCase().replace(/-(BE|BZ|SM|ST)$/, ''), qty: num(r[q]) + pledged.reduce((t, i) => t + (num(r[i]) || 0), 0), avg: num(r[a]), ltp: l < 0 ? NaN : num(r[l])
         })).filter(r => r.symbol && r.qty > 0 && r.avg >= 0);
         if (!rows.length) throw new Error('No holdings with a quantity above 0 were found.');
         return rows;
@@ -1210,7 +1248,7 @@
       el('pffile').onchange = async e => {
         const f = e.target.files[0]; if (!f) return;
         try {
-          mem = { rows: parse(await f.text()), loaded: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) };
+          mem = { rows: parse(/\.xlsx$/i.test(f.name) ? await xlsxRows(await f.arrayBuffer()) : csvRows(await f.text())), loaded: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) };
           draw();
           try { localStorage.setItem(KEY, JSON.stringify(mem)) } catch (x) { el('pfmsg').innerHTML += '<br>This browser will not save it, so load the file again next time.' }
         } catch (x) { el('pfmsg').textContent = x.message }
