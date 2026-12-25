@@ -740,6 +740,7 @@
     <button class="on" data-goto="top" title="Overview">▣</button>
     <button data-goto="sectors" title="Sectors">▤</button>
     <button data-goto="screens" title="Screens">▥</button>
+    <button data-goto="pf" title="My portfolio">◈</button>
     <button data-goto="actions" title="Bot runs">◷</button>
     <button data-goto="bt" title="Track record">▦</button>
   </nav>
@@ -799,6 +800,16 @@
         </div>
         <h2 style="margin-top:16px">Earlier data checks</h2>
         <div class="scroll" id="hist"></div>
+      </section>
+
+      <section class="card" id="pf">
+        <h2>My portfolio</h2>
+        <p class="d">In Kite web, open Holdings and download the CSV, then choose it here. The file is read in this
+          browser and saved only in this browser. It is not uploaded or committed to GitHub.</p>
+        <label class="chip">Holdings CSV <input type="file" id="pffile" accept=".csv"></label>
+        <button class="chip" id="pfclear" type="button" hidden>Remove my holdings</button>
+        <p class="sub" id="pfmsg"></p>
+        <div class="scroll"><table id="pftbl"></table></div>
       </section>
 
       <section class="card" id="screens">
@@ -1140,6 +1151,78 @@
     })();
   </script>
 
+  <script>
+    // ───── My portfolio: Kite holdings CSV, kept in this browser only ─────
+    (function () {
+      const KEY = 'holdings';
+      let mem = null, quotes = {}, quotesAsof = '';
+      try { mem = JSON.parse(localStorage.getItem(KEY)) } catch (e) { }
+      const el = id => document.getElementById(id);
+      const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const rs = x => (x < 0 ? '−₹' : '₹') + Math.abs(Math.round(x)).toLocaleString('en-IN');
+      function cells(line) {
+        const out = []; let cur = '', q = false;
+        for (let i = 0; i < line.length; i++) {
+          const c = line[i];
+          if (c === '"') { if (q && line[i + 1] === '"') { cur += c; i++ } else q = !q }
+          else if (c === ',' && !q) { out.push(cur); cur = '' } else cur += c;
+        }
+        out.push(cur); return out.map(s => s.trim());
+      }
+      function parse(text) {
+        const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim()).map(cells);
+        const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const SYM = ['instrument', 'symbol', 'tradingsymbol'], QTY = ['qty', 'quantity', 'quantityavailable'], AVG = ['avgcost', 'avgprice', 'averageprice'], LTP = ['ltp', 'previousclosingprice'];
+        const h = lines.findIndex(r => r.some(c => SYM.includes(norm(c))));
+        if (h < 0) throw new Error('No Instrument / Symbol column found. Use the CSV downloaded from Kite Holdings.');
+        const head = lines[h].map(norm), col = names => head.findIndex(c => names.includes(c));
+        const s = col(SYM), q = col(QTY), a = col(AVG), l = col(LTP);
+        if (q < 0 || a < 0) throw new Error('Quantity or average cost column is missing.');
+        const num = v => v === undefined || v === '' ? NaN : Number(v.replace(/,/g, ''));
+        const rows = lines.slice(h + 1).map(r => ({
+          symbol: (r[s] || '').toUpperCase().replace(/-(BE|BZ|SM|ST)$/, ''), qty: num(r[q]), avg: num(r[a]), ltp: l < 0 ? NaN : num(r[l])
+        })).filter(r => r.symbol && r.qty > 0 && r.avg >= 0);
+        if (!rows.length) throw new Error('No holdings with a quantity above 0 were found.');
+        return rows;
+      }
+      function draw() {
+        el('pfclear').hidden = !mem;
+        if (!mem) { el('pftbl').innerHTML = ''; return }
+        const picks = new Set(((typeof D !== 'undefined' && D && D.top5_overall) || []).map(r => r.symbol));
+        let inv = 0, val = 0, unpriced = 0;
+        const rows = mem.rows.map(r => {
+          const m = quotes[r.symbol], price = m ? m.close : (r.ltp > 0 ? r.ltp : null);
+          if (price === null) unpriced++; else { inv += r.qty * r.avg; val += r.qty * price }
+          return { ...r, m, price, value: price === null ? 0 : r.qty * price };
+        }).sort((a, b) => b.value - a.value);
+        const pnl = val - inv;
+        el('pfmsg').innerHTML = `${rows.length} holdings · Invested ${rs(inv)} · Value ${rs(val)} · <span class="${pnl >= 0 ? 'up' : 'dn'}">P&amp;L ${rs(pnl)}${inv ? ' (' + (100 * pnl / inv).toFixed(1) + '%)' : ''}</span>`
+          + (unpriced ? ` · ${unpriced} without a price, left out of totals` : '')
+          + `<br>File loaded ${esc(mem.loaded)}. Reload it after you buy or sell. ` + (quotesAsof ? `Prices: NSE close ${esc(quotesAsof)}.` : 'Scanner prices not available yet, using the prices in your file.') + ' * = price from your file.';
+        el('pftbl').innerHTML = '<tr><th class="l">Stock</th><th>Qty</th><th>Avg cost</th><th>Price</th><th>P&amp;L</th><th>P&amp;L %</th><th>Weight</th><th class="l">Sector</th><th class="l">50-EMA</th><th>ATR stop</th><th class="l">Flags</th></tr>' + rows.map(r => {
+          const m = r.m, ok = r.price !== null, p = ok ? (r.price - r.avg) * r.qty : 0, c = p >= 0 ? 'up' : 'dn';
+          const flags = [picks.has(r.symbol) ? 'Top 5 pick' : '', m && m.hype ? 'Hype' : ''].filter(Boolean).join(', ');
+          return `<tr><td class="l">${esc(r.symbol)}</td><td>${r.qty}</td><td>${r.avg.toFixed(2)}</td><td>${ok ? r.price.toFixed(2) + (m ? '' : ' *') : '—'}</td>
+            <td class="${c}">${ok ? rs(p) : '—'}</td><td class="${c}">${ok && r.avg ? (100 * (r.price / r.avg - 1)).toFixed(1) + '%' : '—'}</td><td>${ok && val ? (100 * r.value / val).toFixed(0) + '%' : '—'}</td>
+            <td class="l">${m ? esc(m.sector) + (m.sector_status ? ' · ' + esc(m.sector_status) : '') : '—'}</td><td class="l">${m ? (m.close > m.ema50 ? '<span class="up">Above</span>' : '<span class="dn">Below</span>') : '—'}</td><td>${m ? m.stop.toFixed(2) : '—'}</td><td class="l">${flags}</td></tr>`;
+        }).join('');
+      }
+      el('pffile').onchange = async e => {
+        const f = e.target.files[0]; if (!f) return;
+        try {
+          mem = { rows: parse(await f.text()), loaded: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) };
+          draw();
+          try { localStorage.setItem(KEY, JSON.stringify(mem)) } catch (x) { el('pfmsg').innerHTML += '<br>This browser will not save it, so load the file again next time.' }
+        } catch (x) { el('pfmsg').textContent = x.message }
+        e.target.value = '';
+      };
+      el('pfclear').onclick = () => { mem = null; try { localStorage.removeItem(KEY) } catch (e) { } el('pfmsg').textContent = 'Removed from this browser.'; draw() };
+      const base = window.render;
+      window.render = function () { base.apply(this, arguments); draw() };
+      draw();
+      fetch('quotes.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j) { quotes = j.quotes; quotesAsof = j.asof; draw() } }).catch(() => { });
+    })();
+  </script>
 </body>
 
 </html>

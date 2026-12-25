@@ -684,6 +684,10 @@ def run(args):
         backtest=bt,
     )
     (out / "latest.json").write_text(json.dumps(payload, indent=1))
+    # market data for every scored stock, so the dashboard can match any holding in the browser (holdings never reach the repo)
+    q = df[["symbol", "sector", "sector_status", "close", "ema50", "stop", "hype"]].round(2)
+    quotes = {r.pop("symbol"): r for r in json.loads(q.to_json(orient="records"))}
+    (out / "quotes.json").write_text(json.dumps(dict(asof=mkt["asof"], quotes=quotes), separators=(",", ":")))
     hdir = out / "history"; hdir.mkdir(exist_ok=True)
     (hdir / f"{asof:%Y%m%d}.json").write_text(json.dumps(dict(meta=mkt, top5_overall=top5_overall, top5=top5)))
     for k in ("top5_overall", "potential_top5", "potential_by_sector", "top5", "by_sector", "whales", "hype", "safe", "swing"):
