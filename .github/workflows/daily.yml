@@ -30,6 +30,12 @@ jobs:
       - run: pip install pandas numpy
       - run: python nse_scanner.py --out public --account 16000 --max-risk-pct 1.5
       - run: python build_site.py
+      - name: Fundamentals (Yahoo Finance)
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          pip install yfinance
+          python fetch_fundamentals.py
       - name: Commit (Netlify redeploys on push)
         run: |
           git config user.name "nse-bot"
