@@ -892,7 +892,7 @@ def run(args):
     )
     (out / "latest.json").write_text(json.dumps(payload, indent=1))
     # market data for every scored stock, so the dashboard can match any holding in the browser (holdings never reach the repo)
-    q = df[["symbol", "sector", "sector_status", "close", "ema50", "stop", "hype"]].round(2)
+    q = df[["symbol", "sector", "sector_status", "close", "ema50", "stop", "atr", "hype"]].round(2)
     quotes = {r.pop("symbol"): r for r in json.loads(q.to_json(orient="records"))}
     # last 120 daily returns (basis points) for the portfolio risk engine; prev_close keeps splits/bonuses from looking like crashes
     h = hist[hist.symbol.isin(quotes)]

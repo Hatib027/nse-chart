@@ -731,6 +731,8 @@
       <a href="index.html" class="link">← Dashboard</a>
     </header>
     <div class="wrap">
+      <div id="brief" style="display:contents"></div>
+
       <section class="card" id="buycard">
         <h2>Which to buy</h2>
         <div id="buy"><p class="sub">Loading scanner picks…</p></div>
@@ -1115,16 +1117,16 @@
       // five sell levels measured from YOUR average cost. 1R = the scanner's stop distance, or 5% until it has data
       const MULT = [1.5, 2.5, 4, 5.5, 7];
       function targets(rows) {
-        const head = '<h2 style="margin-top:18px">Sell plan: 5 targets</h2><div class="scroll"><table><tr><th class="l">Stock</th><th>Stop (sell all)</th>' + MULT.map((_, i) => `<th>Target ${i + 1}</th>`).join('') + '</tr>';
+        const head = '<div id="sellplan"><h2 style="margin-top:18px">Sell plan: 5 targets</h2><div class="scroll"><table><tr><th class="l">Stock</th><th>Stop (sell all)</th><th>2× ATR trailing</th><th>Status</th>' + MULT.map((_, i) => `<th>Target ${i + 1}</th>`).join('') + '</tr>';
         const body = rows.map(r => {
           const atr = r.m && r.m.close > r.m.stop, R = atr ? r.m.close - r.m.stop : r.avg * .05, stop = r.avg - R;
           const each = MULT.map((_, i) => Math.floor(r.qty / 5) + (i < r.qty % 5 ? 1 : 0));
-          return `<tr><td class="l">${esc(r.symbol)}${atr ? '' : ' †'}</td><td class="dn">${stop.toFixed(2)}${r.price !== null && r.price <= stop ? '<br><b>price is below</b>' : ''}</td>` + MULT.map((k, i) => {
+          return `<tr><td class="l">${esc(r.symbol)}${atr ? '' : ' †'}</td><td class="dn">${stop.toFixed(2)}${r.price !== null && r.price <= stop ? '<br><b>price is below</b>' : ''}</td>` + trailCells(r) + MULT.map((k, i) => {
             const t = r.avg + k * R;
             return `<td>${t.toFixed(2)}<br><span class="sub">+${(100 * (t / r.avg - 1)).toFixed(1)}% · sell ${each[i]}${r.price !== null && r.price >= t ? ' · <b class="up">reached</b>' : ''}</span></td>`;
           }).join('') + '</tr>';
         }).join('');
-        return head + body + '</table></div><p class="sub">Targets are 1.5, 2.5, 4, 5.5 and 7 times the stop distance above your average cost, selling about a fifth at each. † = no scanner data yet, so a flat 5% stop distance is used. These are rule-based levels, not predictions. Far targets may never be reached.</p>';
+        return head + body + '</table></div><p class="sub">Targets are 1.5, 2.5, 4, 5.5 and 7 times the stop distance above your average cost, selling about a fifth at each. † = no scanner data yet, so a flat 5% stop distance is used. These are rule-based levels, not predictions. Far targets may never be reached.</p><p class="sub">Trailing stop = highest close since your purchase date (or last 20 sessions, up to 120) minus 2 × ATR. Use it as a level to consider for a GTT order with your broker; nothing is ever placed automatically. If it is lower than a GTT you already set, keep the higher one.</p></div>';
       }
       // today's scanner output; never invents a pick when the scanner has none
       function buyList() {
@@ -1328,21 +1330,101 @@
         }).join(''));
       }
 
+      // ───── action brief, trailing stops, diversification ─────
+      let allRows = [];
+      const planStop = r => r.avg - (r.m && r.m.close > r.m.stop ? r.m.close - r.m.stop : r.avg * .05);
+      function trailing(r) {
+        const m = r.m; if (!m || !m.r || !(m.close > 0)) return null;
+        const atr = m.atr > 0 ? m.atr : W && W.stocks[r.symbol] && W.stocks[r.symbol].atr;
+        if (!(atr > 0)) return null;
+        let span = 20;
+        const from = lots[r.symbol], to = Date.parse(quotesAsof);
+        if (from && from <= today() && isFinite(to)) {
+          span = 0;
+          for (let t = Date.parse(from); t <= to && span < 121; t += 864e5) if (new Date(t).getUTCDay() % 6) span++;
+        }
+        let c = m.close, peak = c;
+        for (let i = m.r.length - 1, n = 1; i >= 0 && n < span; i--) if (m.r[i] !== null) { c /= 1 + m.r[i] / 10000; peak = Math.max(peak, c); n++ }
+        return Math.max(0, peak - 2 * atr);
+      }
+      function trailCells(r) {
+        const t = trailing(r); if (t === null) return '<td>—</td><td>—</td>';
+        const p = r.m.close, badge = p <= t * 1.02 ? `<span class="dn"><b>NEAR EXIT</b>${p < t ? '<br>below stop' : ''}</span>`
+          : t > r.avg ? '<span class="up"><b>PROTECTED</b></span>' : p > r.avg * 1.1 ? AMB('<b>TIGHTEN</b>') : 'Holding';
+        return `<td>${t.toFixed(2)}</td><td>${badge}</td>`;
+      }
+      function sectorsOf(rows) {
+        const total = rows.reduce((t, r) => t + r.value, 0), by = {};
+        rows.forEach(r => { const s = r.sector || (r.m && r.m.sector) || 'Unknown'; by[s] = (by[s] || 0) + r.value / total });
+        return Object.entries(by).sort((a, b) => b[1] - a[1]);
+      }
+      function drawBrief() {
+        const box = el('brief');
+        if (!eRows.length) { box.innerHTML = ''; return }
+        const alerts = [], names = a => a.map(esc).join(', '), priced = eRows.filter(r => r.m);
+        const stops = priced.map(r => {
+          const t = trailing(r), hit = [['plan stop', planStop(r)], ['trailing stop', t]].filter(x => x[1] > 0 && r.price <= x[1] * 1.02);
+          return hit.length ? `${esc(r.symbol)} (₹${r.price.toFixed(2)}) is ${hit.map(x => `${r.price < x[1] ? 'below' : 'within 2% of'} its ${x[0]} ₹${x[1].toFixed(2)}`).join(' and ')}` : '';
+        }).filter(Boolean);
+        if (stops.length) alerts.push(['var(--r)', 'Stop risk', stops.join('; ') + '.']);
+        const up = [], down = [];
+        priced.forEach(r => {
+          const m = r.m, x = m.r && m.r[m.r.length - 1];
+          if (x === null || x === undefined || !(m.ema50 > 0)) return;
+          const a = 2 / 51, was = m.close / (1 + x / 10000), ema = (m.ema50 - a * m.close) / (1 - a);
+          if (was <= ema && m.close > m.ema50) up.push(r.symbol); else if (was >= ema && m.close < m.ema50) down.push(r.symbol);
+        });
+        if (up.length || down.length) alerts.push(['var(--a)', 'Trend shift', [up.length ? names(up) + ' crossed above the 50-EMA' : '', down.length ? names(down) + ' crossed below the 50-EMA' : ''].filter(Boolean).join('; ') + '.']);
+        const k = riskEngine(eRows), conc = [];
+        if (k && k.share[0].risk > .4) conc.push(`${esc(k.share[0].symbol)} carries ${pct(k.share[0].risk, 0)} of measured portfolio risk`);
+        sectorsOf(eRows).filter(s => s[0] !== 'Unknown' && s[1] > .3).forEach(s => conc.push(`${esc(s[0])} is ${pct(s[1], 0)} of your stock money`));
+        if (conc.length) alerts.push(['var(--a)', 'Concentration', conc.join('; ') + '.']);
+        const all = Object.values(quotes).filter(q => q.close > 0 && q.ema50 > 0);
+        const b = D && D.meta && D.meta.pct_above_ema50 != null ? D.meta.pct_above_ema50 : all.length ? 100 * all.filter(q => q.close > q.ema50).length / all.length : null;
+        const market = b === null ? 'Breadth is not available, so no market call today.'
+          : `${(+b).toFixed(0)}% of stocks are above their 50-EMA: ${b < 40 ? 'pause new buying and hold; any buy should be a half-size pullback.' : b < 55 ? 'hold, and add only selectively at half size.' : 'conditions support holding and adding at normal size.'}`;
+        const blind = eRows.filter(r => !r.m || trailing(r) === null || seen(r) < NEED).map(r => r.symbol).concat(allRows.filter(r => !(r.price > 0)).map(r => r.symbol));
+        const li = (c, t, s) => `<li style="margin:6px 0"><b style="color:${c}">${t}:</b> ${s}</li>`;
+        box.innerHTML = `<section class="card"><h2>Today’s Action Brief</h2><p class="d">${quotesAsof ? 'Based on the NSE close of ' + esc(quotesAsof) + '.' : 'Waiting for scanner prices.'}</p>`
+          + (!alerts.length && !blind.length ? '<p><span class="chip up">All clear — no urgent actions today.</span></p>' : '')
+          + `<ul style="padding-left:18px;line-height:1.5">${alerts.map(x => li(...x)).join('')}${li('inherit', 'Market', market)}</ul>`
+          + (blind.length ? `<p class="sub">${AMB('Not fully checked, data missing: ' + names([...new Set(blind)]) + '.')}</p>` : '') + '</section>';
+      }
+      function diversification() {
+        const s = sectorsOf(eRows), top = s.find(x => x[0] !== 'Unknown'), unknown = s.find(x => x[0] === 'Unknown');
+        const col = !top ? '' : top[1] > .35 ? 'var(--r)' : top[1] >= .25 ? 'var(--a)' : 'var(--g)';
+        const have = eRows.filter(r => seen(r) >= NEED), pairs = [];
+        let checked = 0;
+        have.forEach((a, i) => have.slice(i + 1).forEach(b => {
+          const d = common([a.m.r, b.m.r]); if (d.length < 60) return;
+          const x = at(a.m.r, d), y = at(b.m.r, d), v = sd(x) * sd(y); if (!(v > 0)) return;
+          checked++; const c = cov(x, y) / v; if (c > .6) pairs.push([c, a.symbol, b.symbol]);
+        }));
+        const total = eRows.length * (eRows.length - 1) / 2;
+        return '<section class="card"><h2>Diversification check</h2>'
+          + (top ? `<p>Top sector: <b>${esc(top[0])}</b> at <b style="color:${col}">${pct(top[1], 0)}</b> of stock money</p><div style="height:8px;background:var(--bd);border-radius:4px"><div style="height:8px;width:${(100 * top[1]).toFixed(0)}%;background:${col};border-radius:4px"></div></div>` : '<p class="sub">No sector data for these holdings.</p>')
+          + (unknown ? `<p class="sub">${pct(unknown[1], 0)} has no sector listed and is not counted.</p>` : '')
+          + pairs.sort((a, b) => b[0] - a[0]).map(p => `<p>${AMB(`<b>${esc(p[1])} + ${esc(p[2])}</b> (${p[0].toFixed(2)}): High overlap — these two tend to drop together.`)}</p>`).join('')
+          + (!pairs.length && checked ? '<p class="up">No pair is above 0.60 correlation.</p>' : '')
+          + (checked < total ? `<p class="sub">${total - checked} of ${total} pairs could not be checked for lack of price history.</p>` : '') + '</section>';
+      }
+
       function elite(rows) {
+        allRows = rows;
         eRows = rows.filter(r => r.price > 0);
         const box = el('elite');
-        if (!eRows.length) { box.innerHTML = ''; return }
+        if (!eRows.length) { box.innerHTML = ''; drawBrief(); return }
         const key = eRows.map(r => [r.symbol, r.qty, r.price, seen(r)].join()).join(';');
         if (key !== optKey) { optKey = key; optHtml = optimise(eRows) }
         const syms = [...new Set([...Object.keys(quotes), ...eRows.map(r => r.symbol)])].sort();
-        box.innerHTML = `<section class="card"><h2>What-if trade simulator</h2>
+        box.innerHTML = diversification() + `<section class="card"><h2>What-if trade simulator</h2>
           <label class="chip">Stock <input type="text" id="wisym" list="wilist" autocomplete="off" placeholder="Type a symbol" value="${esc(sim.sym)}"></label><datalist id="wilist">${syms.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
           <label class="chip">Action <select id="wiside"><option value="buy">Buy</option><option value="sell"${sim.side === 'sell' ? ' selected' : ''}>Sell</option></select></label>
           <label class="chip">Quantity <input type="number" id="wiqty" min="1" step="1" inputmode="numeric" value="${esc(sim.qty)}"></label><div id="wiout"></div></section>
           <section class="card"><h2>1-year proven winners: ready to buy</h2><p class="d">Beat Nifty over a year, 7+ green months, fell 35% or less, with rising volume and delivery. Past strength can reverse; this is a screen, not advice.</p><div id="winout"></div></section>
           <section class="card"><h2>Optimizer: efficient frontier</h2><p class="d">Historical optimization over 120 sessions can overfit past winners; use as a diversification guide, not a prediction.</p>${optHtml}</section>
           <section class="card"><h2>Net breakeven and tax status</h2><div id="taxout"></div></section>`;
-        drawSim(); drawTax(); drawWinners();
+        drawSim(); drawTax(); drawWinners(); drawBrief();
       }
       el('elite').onclick = e => {
         const b = e.target.closest && e.target.closest('[data-sim]'); if (!b) return;
@@ -1350,7 +1432,7 @@
         el('wisym').value = sim.sym; el('wiside').value = 'buy'; el('wiqty').value = sim.qty;
         drawSim(); el('wisym').closest('section').scrollIntoView({ behavior: 'smooth' });
       };
-      fetch('winners.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j) { W = j; winPicks = null; drawWinners() } }).catch(() => { });
+      fetch('winners.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j) { W = j; winPicks = null; draw() } }).catch(() => { });
       el('elite').oninput = e => {
         const k = { wisym: 'sym', wiside: 'side', wiqty: 'qty' }[e.target.id];
         if (k) { sim[k] = e.target.value; drawSim() }
@@ -1359,13 +1441,14 @@
         const s = e.target.dataset.lot; if (!s) return;
         if (e.target.value) lots[s] = e.target.value; else delete lots[s];
         try { localStorage.setItem(LOTS, JSON.stringify(lots)) } catch (x) { }
-        drawTax();
+        drawTax(); drawBrief();
+        const plan = el('sellplan'); if (plan) plan.outerHTML = targets(allRows);
       };
 
       function draw() {
         buyList();
         el('pfclear').hidden = !mem;
-        if (!mem) { el('pftbl').innerHTML = el('pfan').innerHTML = el('elite').innerHTML = ''; return }
+        if (!mem) { el('pftbl').innerHTML = el('pfan').innerHTML = el('elite').innerHTML = el('brief').innerHTML = ''; return }
         const picks = new Set(((typeof D !== 'undefined' && D && D.top5_overall) || []).map(r => r.symbol));
         let inv = 0, val = 0, unpriced = 0;
         const rows = mem.rows.map(r => {
