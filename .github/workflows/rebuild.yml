@@ -1,9 +1,6 @@
 name: rebuild-dashboard
-# Fast path (about 30 seconds): rebuilds public/index.html when you edit the template. No NSE scan.
+# Manual only: rebuilds public/index.html without an NSE scan. Pushes are handled by daily.yml.
 on:
-  push:
-    branches: [master, main]
-    paths: ['dashboard_template.html', 'build_site.py']
   workflow_dispatch:
 permissions:
   contents: write
