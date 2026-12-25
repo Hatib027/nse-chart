@@ -719,6 +719,8 @@
         animation: none !important
       }
     }
+    .chip input[type=text], .chip select, td input[type=date] { background: transparent; color: inherit; border: 0; font: inherit; color-scheme: light dark; }
+    .chip select option { color: #000; background: #fff; }
   </style>
 </head>
 <body>
@@ -743,6 +745,8 @@
         <div class="scroll"><table id="pftbl"></table></div>
         <div id="pfan"></div>
       </section>
+
+      <div id="elite" style="display:contents"></div>
 
     </div>
   </div>
@@ -892,10 +896,7 @@
           + (short.length ? `<p class="sub">Insufficient data: ${short.join(', ')}.</p>` : '');
       }
 
-      function stressCard(rows) {
-        const b = bench();
-        stressValue = rows.reduce((t, r) => t + r.value, 0);
-        stressRows = rows.map(r => {
+      function stressOf(r, b) {
           const days = seen(r) >= NEED ? common([r.m.r, b.r]) : [];
           if (days.length >= 60) {
             const x = at(r.m.r, days), y = at(b.r, days), v = cov(y, y);
@@ -903,7 +904,11 @@
             if (v > 0 && isFinite(base) && base > 0 && isFinite(own)) return { r, beta: cov(x, y) / v, mult: Math.min(1.5, Math.max(1, own / base)), assumed: false };
           }
           return { r, beta: 1, mult: 1, assumed: true };
-        });
+      }
+      function stressCard(rows) {
+        const b = bench();
+        stressValue = rows.reduce((t, r) => t + r.value, 0);
+        stressRows = rows.map(r => stressOf(r, b));
         const name = b.name === 'Nifty 50' ? 'Nifty' : 'Median stock';
         return '<h2 style="margin-top:16px">Stress test</h2><div class="tabs" style="flex-wrap:wrap">'
           + [[-3, 'Mild pullback'], [-7, 'Correction'], [-15, 'Tail shock']].map(([v, t]) => `<button type="button" data-shock="${v}">${t} (${name} ${v}%)</button>`).join('')
@@ -1140,10 +1145,160 @@
           + (b ? ` In the scanner's own backtest, this list averaged <b class="${b.avg_ret >= 0 ? 'up' : 'dn'}">${(100 * b.avg_ret).toFixed(2)}%</b> per trade after costs (10-session hold).` : '') + '</p>' + table(watch);
         el('buy').innerHTML = h;
       }
+      // ───── trade simulator, optimizer, charges and tax status ─────
+      const AMB = t => `<span style="color:var(--a)">${t}</span>`;
+      const pct = (x, d = 1) => x === null || !isFinite(x) ? '—' : (100 * x).toFixed(d) + '%';
+      const sim = { sym: '', side: 'buy', qty: '' };
+      let eRows = [], optKey = '', optHtml = '';
+      const tbl = (head, body) => `<div class="scroll"><table><tr>${head.map((h, i) => `<th${i ? '' : ' class="l"'}>${h}</th>`).join('')}</tr>${body}</table></div>`;
+      const tr = c => '<tr>' + c.map((x, i) => `<td${i ? '' : ' class="l"'}>${x}</td>`).join('') + '</tr>';
+
+      function snapshot(rows) {
+        const stocks = rows.reduce((t, r) => t + r.value, 0), funds = (mem.funds || []).reduce((t, f) => t + (f.value || 0), 0);
+        const o = { stocks, funds, total: stocks + funds, vol: null, beta: null, corr: null, loss: null, lossPct: null, share: null, top: '' };
+        const live = rows.filter(r => r.value > 0), k = riskEngine(live), b = bench();
+        if (k) {
+          o.vol = k.vol; o.corr = k.corr; o.share = k.share[0].risk; o.top = k.share[0].symbol;
+          const d = k.dayList.map((day, i) => [day, i]).filter(x => b.r[x[0]] !== null && b.r[x[0]] !== undefined);
+          if (d.length >= 60) { const B = d.map(x => b.r[x[0]] / 10000), v = cov(B, B); if (v > 0) o.beta = cov(d.map(x => k.series[x[1]]), B) / v }
+        }
+        if (live.length) {
+          o.loss = live.reduce((t, r) => { const s = stressOf(r, b); return t + r.value * Math.max(-1, -.07 * Math.max(0, s.beta) * s.mult) }, 0);
+          o.lossPct = -o.loss / stocks;
+        }
+        return o;
+      }
+      function drawSim() {
+        const out = el('wiout'); if (!out) return;
+        const say = t => out.innerHTML = `<p class="sub">${t}</p>`;
+        const sym = sim.sym.trim().toUpperCase(), qty = Number(sim.qty), m = quotes[sym], held = eRows.find(r => r.symbol === sym);
+        if (!sym || !sim.qty) return say('Pick a stock and a quantity to see the effect before you order.');
+        const price = m ? m.close : held && held.price;
+        if (!(price > 0)) return say('No price for that symbol. Choose one from the list.');
+        if (!Number.isInteger(qty) || qty <= 0) return say('Quantity must be a whole number above 0.');
+        const have = held ? held.qty : 0;
+        if (sim.side === 'sell' && qty > have) return say(`You hold ${have} of ${esc(sym)}, so you cannot sell ${qty}.`);
+        const next = have + (sim.side === 'buy' ? qty : -qty);
+        const rows = eRows.filter(r => r.symbol !== sym);
+        if (next > 0) rows.push({ symbol: sym, qty: next, price, m: m || (held && held.m), value: next * price });
+        const a = snapshot(eRows), z = snapshot(rows);
+        // lower is better for every risk row
+        const tone = (x, y, red, f) => x === null || y === null || Math.abs(y - x) < .0005 ? f(y) : y < x ? `<span class="up">${f(y)} ▼</span>` : red ? `<span class="dn">${f(y)} ▲</span>` : AMB(f(y) + ' ▲');
+        const n2 = x => x === null ? '—' : x.toFixed(2), money = x => x === null ? '—' : rs(x), split = s => `${rs(s.stocks)} / ${rs(s.funds)}`;
+        const loss = s => s.loss === null ? '—' : `${rs(s.loss)} (${pct(s.lossPct)})`, share = s => s.share === null ? '—' : `${pct(s.share, 0)} ${esc(s.top)}`;
+        out.innerHTML = `<p class="sub">${sim.side === 'buy' ? 'Buying' : 'Selling'} ${qty} ${esc(sym)} at ${price.toFixed(2)} = ${rs(qty * price)}, before charges.</p>` + tbl(['Measure', 'Current', 'After trade'],
+          tr(['Total value', money(a.total), money(z.total)]) + tr(['Stocks / funds', split(a), split(z)])
+          + tr(['Yearly volatility', pct(a.vol), tone(a.vol, z.vol, z.vol - a.vol > .02, pct)])
+          + tr(['Beta vs ' + bench().name, n2(a.beta), tone(a.beta, z.beta, z.beta > 1.2, n2)])
+          + tr(['Avg pairwise correlation', n2(a.corr), tone(a.corr, z.corr, z.corr - a.corr > .05, n2)])
+          + tr(['Stress loss (index −7%)', loss(a), tone(a.lossPct, z.lossPct, z.lossPct - a.lossPct > .01, () => loss(z))])
+          + tr(['Largest risk share', share(a), tone(a.share, z.share, z.share > .35, () => share(z))]))
+          + (!m || seen({ m }) < NEED ? `<p class="sub">${AMB(esc(sym) + ' has too little price history, so volatility, beta, correlation and risk share leave it out.')}</p>` : '')
+          + '<p class="sub">Green ▼ lowers risk. Amber or red ▲ raises it. Stress loss covers stocks only.</p>';
+      }
+
+      function optimise(rows) {
+        const have = rows.filter(r => r.value > 0 && seen(r) >= NEED);
+        const days = have.length ? common(have.map(r => r.m.r)) : [];
+        if (have.length < 2 || days.length < 60) return '<p class="sub">This needs at least 2 stocks with about 115 sessions of price history.</p>';
+        const R = have.map(r => at(r.m.r, days)), mu = R.map(x => mean(x) * 252), S = R.map(x => R.map(y => cov(x, y) * 252));
+        const total = have.reduce((t, r) => t + r.value, 0), n = have.length;
+        const point = w => { let ret = 0, v = 0; for (let i = 0; i < n; i++) { ret += w[i] * mu[i]; for (let j = 0; j < n; j++) v += w[i] * w[j] * S[i][j] } const vol = Math.sqrt(Math.max(0, v)); return { w, ret, vol, sh: vol > 1e-9 ? (ret - RF) / vol : -1e9 } };
+        const now = point(have.map(r => r.value / total)), rand = seeded(7), cloud = [];
+        for (let k = 0; k < 5000; k++) {
+          const tilt = 1 + 3 * rand(), e = have.map(() => (-Math.log(1 - rand())) ** tilt), s = e.reduce((a, b) => a + b, 0);
+          if (s > 0) cloud.push(point(e.map(x => x / s)));
+        }
+        // random sampling misses the corners with many stocks, so shift weight between pairs until nothing improves
+        const refine = score => {
+          let best = [now, ...cloud].reduce((a, b) => score(b) > score(a) ? b : a);
+          for (let step = .1; step > .002; step /= 2) for (let more = true, pass = 0; more && pass < 20; pass++) {
+            more = false;
+            for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+              const d = Math.min(step, best.w[i]); if (i === j || d <= 0) continue;
+              const w = best.w.slice(); w[i] -= d; w[j] += d; const p = point(w);
+              if (score(p) > score(best) + 1e-10) { best = p; more = true }
+            }
+          }
+          return best;
+        };
+        const low = refine(p => -p.vol), top = refine(p => p.sh);
+        const all = [...cloud, now, low, top], xs = all.map(p => p.vol), ys = all.map(p => p.ret);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const X = v => (10 + 580 * (v - x0) / (x1 - x0 || 1)).toFixed(1), Y = v => (310 - 300 * (v - y0) / (y1 - y0 || 1)).toFixed(1);
+        const marks = [['Your current mix', now, 'var(--a)'], ['Minimum volatility', low, 'var(--g)'], ['Max Sharpe', top, '#5b8def']];
+        const excluded = rows.filter(r => !have.includes(r)).map(r => esc(r.symbol));
+        return `<p class="sub">Return per year (${pct(y0, 0)} bottom to ${pct(y1, 0)} top) against yearly volatility (${pct(x0, 0)} left to ${pct(x1, 0)} right).</p>
+          <svg viewBox="0 0 600 320" style="width:100%;height:auto;border:1px solid var(--bd);border-radius:8px" role="img" aria-label="Risk against return for 5,000 weight mixes">
+          <path d="${cloud.map(p => `M${X(p.vol)} ${Y(p.ret)}h0`).join('')}" stroke="currentColor" stroke-opacity=".25" stroke-width="3" stroke-linecap="round" fill="none"/>
+          ${marks.map(([t, p, c]) => `<circle cx="${X(p.vol)}" cy="${Y(p.ret)}" r="8" fill="${c}" stroke="#fff" stroke-width="2"><title>${t}</title></circle>`).join('')}</svg>`
+          + tbl(['Mix', 'Volatility', 'Return', 'Sharpe'], marks.map(([t, p, c]) => tr([`<span style="color:${c}">●</span> ${t}`, pct(p.vol), pct(p.ret), p.vol > 1e-9 ? p.sh.toFixed(2) : '—'])).join(''))
+          + '<h2 style="margin-top:16px">Minimum volatility weights</h2>'
+          + tbl(['Stock', 'Now', 'Target', 'Qty now', 'Target qty', 'Change'], have.map((r, i) => ({ r, i })).sort((a, b) => low.w[b.i] - low.w[a.i]).map(({ r, i }) => {
+            const q = Math.round(low.w[i] * total / r.price), d = q - r.qty;
+            return tr([esc(r.symbol), pct(now.w[i]), pct(low.w[i]), r.qty, q, d > 0 ? `<span class="up">Buy ${d}</span>` : d < 0 ? `<span class="dn">Sell ${-d}</span>` : 'Hold']);
+          }).join(''))
+          + (excluded.length ? `<p class="sub">Left out for lack of history: ${excluded.join(', ')}.</p>` : '')
+          + `<p class="sub">Long only, same stocks, same money (${rs(total)}). Whole shares, so totals differ slightly.</p>`;
+      }
+
+      // Zerodha equity delivery, NSE: STT 0.1% each side, exchange 0.00307%, SEBI 0.0001%, GST 18% on those two, stamp 0.015% on buy, DP ₹15.34 per stock sold
+      const SELL = .001 + 1.18 * (.0000307 + .000001), BUY = SELL + .00015, DP = 15.34;
+      const LOTS = 'lotdates';
+      let lots = {};
+      try { lots = JSON.parse(localStorage.getItem(LOTS)) || {} } catch (e) { }
+      const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      function bucket(date) {
+        if (!/^\d{4}-\d\d-\d\d$/.test(date || '') || date > today()) return ['Add date', '—'];
+        const [y, m, d] = date.split('-').map(Number);
+        const left = Math.round((Date.UTC(y + 1, m - 1, d + 1) - Date.parse(today())) / 864e5);
+        return left > 0 ? [AMB('STCG'), left + ' days'] : ['<span class="up">LTCG</span>', 'Eligible'];
+      }
+      function drawTax() {
+        const out = el('taxout'); if (!out) return;
+        let gross = 0, fees = 0;
+        const body = eRows.filter(r => r.price > 0 && r.qty > 0 && r.avg >= 0).map(r => {
+          const cost = r.avg * r.qty, g = r.value - cost, c = cost * BUY + r.value * SELL + DP, net = g - c;
+          const be = (cost * (1 + BUY) + DP) / (r.qty * (1 - SELL)), [tag, left] = bucket(lots[r.symbol]);
+          gross += g; fees += c;
+          return tr([esc(r.symbol), rs(g), '₹' + c.toFixed(0), `<span class="${net >= 0 ? 'up' : 'dn'}">${rs(net)}</span>`, be.toFixed(2), r.price.toFixed(2),
+            `<input type="date" aria-label="Purchase date for ${esc(r.symbol)}" data-lot="${esc(r.symbol)}" value="${esc(lots[r.symbol] || '')}" max="${today()}">`, tag, left]);
+        }).join('');
+        out.innerHTML = tbl(['Stock', 'Gross P&amp;L', 'Est. charges', 'True net P&amp;L', 'Breakeven', 'Price', 'Bought on', 'Tax bucket', 'To LTCG'], body)
+          + `<p class="sub">Gross ${rs(gross)} − charges ${rs(fees)} = <b class="${gross - fees >= 0 ? 'up' : 'dn'}">true net ${rs(gross - fees)}</b>. Charges assume you bought at your average cost and sell today. Income tax is not deducted.</p>`
+          + '<p class="sub">One date per stock. If you bought in several lots, enter the latest date: the holdings file does not list lots. LTCG starts the day after one full year. Dates stay in this browser.</p>';
+      }
+
+      function elite(rows) {
+        eRows = rows.filter(r => r.price > 0);
+        const box = el('elite');
+        if (!eRows.length) { box.innerHTML = ''; return }
+        const key = eRows.map(r => [r.symbol, r.qty, r.price, seen(r)].join()).join(';');
+        if (key !== optKey) { optKey = key; optHtml = optimise(eRows) }
+        const syms = [...new Set([...Object.keys(quotes), ...eRows.map(r => r.symbol)])].sort();
+        box.innerHTML = `<section class="card"><h2>What-if trade simulator</h2>
+          <label class="chip">Stock <input type="text" id="wisym" list="wilist" autocomplete="off" placeholder="Type a symbol" value="${esc(sim.sym)}"></label><datalist id="wilist">${syms.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+          <label class="chip">Action <select id="wiside"><option value="buy">Buy</option><option value="sell"${sim.side === 'sell' ? ' selected' : ''}>Sell</option></select></label>
+          <label class="chip">Quantity <input type="number" id="wiqty" min="1" step="1" inputmode="numeric" value="${esc(sim.qty)}"></label><div id="wiout"></div></section>
+          <section class="card"><h2>Optimizer: efficient frontier</h2><p class="d">Historical optimization over 120 sessions can overfit past winners; use as a diversification guide, not a prediction.</p>${optHtml}</section>
+          <section class="card"><h2>Net breakeven and tax status</h2><div id="taxout"></div></section>`;
+        drawSim(); drawTax();
+      }
+      el('elite').oninput = e => {
+        const k = { wisym: 'sym', wiside: 'side', wiqty: 'qty' }[e.target.id];
+        if (k) { sim[k] = e.target.value; drawSim() }
+      };
+      el('elite').onchange = e => {
+        const s = e.target.dataset.lot; if (!s) return;
+        if (e.target.value) lots[s] = e.target.value; else delete lots[s];
+        try { localStorage.setItem(LOTS, JSON.stringify(lots)) } catch (x) { }
+        drawTax();
+      };
+
       function draw() {
         buyList();
         el('pfclear').hidden = !mem;
-        if (!mem) { el('pftbl').innerHTML = el('pfan').innerHTML = ''; return }
+        if (!mem) { el('pftbl').innerHTML = el('pfan').innerHTML = el('elite').innerHTML = ''; return }
         const picks = new Set(((typeof D !== 'undefined' && D && D.top5_overall) || []).map(r => r.symbol));
         let inv = 0, val = 0, unpriced = 0;
         const rows = mem.rows.map(r => {
@@ -1152,7 +1307,7 @@
           return { ...r, m, price, value: price === null ? 0 : r.qty * price };
         }).sort((a, b) => b.value - a.value);
         const pnl = val - inv;
-        el('pfan').innerHTML = targets(rows) + analyse(rows); wireRisk();
+        el('pfan').innerHTML = targets(rows) + analyse(rows); wireRisk(); elite(rows);
         el('pfmsg').innerHTML = `${rows.length} holdings · Invested ${rs(inv)} · Value ${rs(val)} · <span class="${pnl >= 0 ? 'up' : 'dn'}">P&amp;L ${rs(pnl)}${inv ? ' (' + (100 * pnl / inv).toFixed(1) + '%)' : ''}</span>`
           + (unpriced ? ` · ${unpriced} without a price, left out of totals` : '')
           + `<br>File loaded ${esc(mem.loaded)}. Reload it after you buy or sell. ` + (quotesAsof ? `Prices: NSE close ${esc(quotesAsof)}.` : 'Scanner prices not available yet, using the prices in your file.') + ' * = price from your file.';
