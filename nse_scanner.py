@@ -902,6 +902,13 @@ def run(args):
         quotes[sym]["r"] = bp(ret[sym])
     for sym, g in h.groupby("symbol"):
         quotes[sym]["odds"] = past_odds(g.sort_values("date"))
+    for sym, g in (year if year is not None else hist).groupby("symbol"):   # 52-week range, split/bonus adjusted
+        if sym not in quotes:
+            continue
+        g = g.sort_values("date").tail(252)
+        level = (g.close / g.prev_close.replace(0, np.nan)).fillna(1.0).cumprod()
+        f = level * g.close.iloc[-1] / level.iloc[-1] / g.close
+        quotes[sym].update(hi52=round(float((g.high * f).max()), 2), lo52=round(float((g.low * f).min()), 2), n52=len(g))
     export_winners(year if year is not None else hist, {k: v.get("sector", "Unknown") for k, v in quotes.items()}, out)
     (out / "quotes.json").write_text(json.dumps(dict(asof=mkt["asof"], market=bp(ret.median(axis=1)), quotes=quotes),
                                                 separators=(",", ":")))
