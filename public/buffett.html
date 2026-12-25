@@ -750,7 +750,7 @@
       const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
       const money = x => x > 0 ? '₹' + x.toLocaleString('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : '—';
       const read = k => { try { return JSON.parse(localStorage.getItem(k)) } catch (e) { return null } };
-      let db = read(KEY) || {}, quotes = {}, year = null, asof = '', sym = '';
+      let auto = {}, picks = [], db = read(KEY) || {}, quotes = {}, year = null, asof = '', sym = '';
       const DEF = { g: 10, tg: 2, d: 11, mos: 25 };
       const num = v => { const t = String(v ?? '').replace(/[,%₹\s]|cr\.?/gi, '').replace('−', '-'); return t !== '' && isFinite(+t) ? +t : null };
       const SCREEN = ['roe', 'de', 'npm', 'fcf', 'growth', 'moat', 'fps'];
@@ -765,32 +765,43 @@
         }
         return { price: q.close > 0 ? q.close : w ? w.close : null, hi, lo, note, sector: q.sector || (w && w.sector) || '—' };
       }
-      function score(d) {
-        const roe = num(d.roe), de = num(d.de), npm = num(d.npm), fcf = num(d.fcf);
-        const checks = [['ROE ≥ 15%', roe === null ? null : roe >= 15], ['Debt-to-equity < 0.50', de === null ? null : de >= 0 && de < .5], ['Net margin ≥ 15%', npm === null ? null : npm >= 15],
-          ['Free cash flow positive', fcf === null ? null : fcf > 0], ['Consistent profit growth', d.growth ? d.growth === 'Yes' : null]];
-        return { checks, pass: checks.filter(c => c[1]).length, filled: checks.filter(c => c[1] !== null).length };
+      const FIELDS = { roe: 'roe', de: 'debtToEquity', npm: 'netMargin', fcf: 'freeCashflow', growth: 'consistentGrowth', fps: 'fcfPerShare' };
+      const isFin = s => auto[s] && auto[s].financial !== undefined ? auto[s].financial : /bank|financ|nbfc|insurance/i.test(market(s).sector);
+      function eff(s) {
+        const d = { ...db[s] }, a = auto[s] || {};
+        Object.entries(FIELDS).forEach(([k, f]) => { if (!d[k] && a[f] !== null && a[f] !== undefined) d[k] = String(a[f]) });
+        return d;
       }
-      function value(d) {
-        const fps = num(d.fps);
-        if (fps === null) return { why: 'Add Screener.in data: enter FCF per share.' };
+      function score(s) {
+        const d = eff(s), fin = isFin(s), roe = num(d.roe), de = num(d.de), npm = num(d.npm), fcf = num(d.fcf);
+        const test = (v, ok) => v === null ? null : ok(v);
+        const checks = [['ROE ≥ 15%', test(roe, v => v >= 15)], ['Debt-to-equity < 0.50', fin ? 'na' : test(de, v => v >= 0 && v < .5)], ['Net margin ≥ 15%', test(npm, v => v >= 15)],
+          ['Free cash flow positive', fin ? 'na' : test(fcf, v => v > 0)], ['Consistent profit growth', d.growth ? d.growth === 'Yes' : null]];
+        return { checks, fin, total: fin ? 3 : 5, pass: checks.filter(c => c[1] === true).length, filled: checks.filter(c => typeof c[1] === 'boolean').length };
+      }
+      function value(s) {
+        if (isFin(s) && !(db[s] && db[s].fps)) return { na: true, why: 'N/A — Financial Stock: a cash-flow valuation does not suit lenders or insurers.' };
+        const d = eff(s), fps = num(d.fps);
+        if (fps === null) return { why: auto[s] && auto[s].lastUpdated ? 'Yahoo Finance has no free cash flow per share for this stock. Override if needed.' : 'Not fetched yet. It fills in after a daily run covers this stock.' };
+        if (fps <= 0) return { why: 'Free cash flow is zero or negative, so this method cannot value the business.' };
         const v = k => d[k] === undefined || d[k] === '' ? DEF[k] : num(d[k]);
         const g = v('g'), tg = v('tg'), r = v('d'), mos = v('mos');
-        if (fps <= 0) return { why: 'Free cash flow is zero or negative, so this method cannot value the business.' };
         if ([g, tg, r, mos].includes(null) || g < -50 || g > 50 || tg < -10 || r <= tg || r <= 0 || mos < 0 || mos >= 100) return { why: 'Check the assumptions: discount rate must be above terminal growth, growth between −50% and 50%, margin of safety 0 to 99%.' };
         let cash = fps, iv = 0;
         for (let t = 1; t <= 10; t++) { cash *= 1 + g / 100; iv += cash / (1 + r / 100) ** t }
         const terminal = cash * (1 + tg / 100) / ((r - tg) / 100) / (1 + r / 100) ** 10;
         return { iv: iv + terminal, buy: (iv + terminal) * (1 - mos / 100), share: terminal / (iv + terminal) };
       }
-      const verdict = (p, v) => !v.iv ? '—' : !p ? 'No price' : p <= v.buy ? '<b class="up">UNDERVALUED — BUY ZONE</b>' : p <= v.iv ? '<b style="color:var(--a)">FAIR VALUE</b>' : '<b class="dn">OVERVALUED — WAIT</b>';
-      const badge = q => q.filled < 5 ? `<span class="chip">Add Screener.in data · ${q.filled} of 5 checks filled</span>`
-        : q.pass === 5 ? '<span class="chip up"><b>5/5 WONDERFUL BUSINESS</b></span>' : q.pass >= 3 ? `<span class="chip" style="color:var(--a)"><b>${q.pass}/5 DECENT</b></span>` : `<span class="chip dn"><b>${q.pass}/5 WEAK / SKIP</b></span>`;
-
+      const verdict = (p, v) => v.na ? 'N/A — Financial Stock' : !v.iv ? 'Not enough data' : !p ? 'No price' : p <= v.buy ? '<b class="up">UNDERVALUED — BUY ZONE</b>' : p <= v.iv ? '<b style="color:var(--a)">FAIR VALUE</b>' : '<b class="dn">OVERVALUED — WAIT</b>';
+      function badge(q) {
+        const tone = q.filled < q.total ? '' : q.pass === q.total ? 'up' : q.pass >= (q.fin ? 2 : 3) ? '' : 'dn';
+        const word = q.filled < q.total ? `${q.total - q.filled} not available` : q.pass === q.total ? (q.fin ? 'on the checks that apply' : 'WONDERFUL BUSINESS') : q.pass >= (q.fin ? 2 : 3) ? 'DECENT' : 'WEAK / SKIP';
+        return `<span class="chip ${tone}"${!tone && q.filled === q.total ? ' style="color:var(--a)"' : ''}><b>${q.pass}/${q.total} PASS · ${word}</b></span>` + (q.fin ? ' <span class="chip">N/A — Financial Stock</span>' : '');
+      }
       function drawOutputs() {
         if (!sym) return;
-        const d = db[sym] || {}, q = score(d), v = value(d), m = market(sym);
-        el('badge').innerHTML = badge(q) + '<p class="sub">' + q.checks.map(c => `${c[1] === null ? '○' : c[1] ? '<span class="up">✓</span>' : '<span class="dn">✗</span>'} ${c[0]}`).join(' &nbsp; ') + '</p>';
+        const q = score(sym), v = value(sym), m = market(sym);
+        el('badge').innerHTML = badge(q) + '<p class="sub">' + q.checks.map(c => c[1] === 'na' ? `${c[0]}: N/A` : `${c[1] === null ? '○' : c[1] ? '<span class="up">✓</span>' : '<span class="dn">✗</span>'} ${c[0]}`).join(' &nbsp; ') + '</p>';
         const k = (a, b) => `<div class="k"><b>${a}</b><span>${b}</span></div>`;
         const gap = v.iv && m.price ? 100 * (v.iv / m.price - 1) : null;
         el('val').innerHTML = '<div class="kpis">' + k(money(v.iv), 'Estimated intrinsic value') + k(money(v.buy), 'Safe buy-below price')
@@ -798,12 +809,11 @@
           + (v.iv ? `<p>${verdict(m.price, v)}</p><p class="sub">${(100 * v.share).toFixed(0)}% of this value comes from the years after year 10.</p>` : `<p class="sub">${v.why}</p>`);
       }
       function drawList() {
-        const rows = Object.keys(db).filter(s => SCREEN.some(k => db[s][k])).sort();
-        el('list').innerHTML = !rows.length ? '<p class="sub">Add Screener.in data for a stock and it appears here.</p>'
-          : '<div class="scroll"><table><tr><th class="l">Stock</th><th>Quality</th><th class="l">Moat</th><th>Price</th><th>Intrinsic value</th><th>Buy below</th><th class="l">Verdict</th><th></th></tr>' + rows.map(s => {
-            const q = score(db[s]), v = value(db[s]), p = market(s).price;
-            return `<tr><td class="l"><button type="button" class="chip" data-pick="${esc(s)}">${esc(s)}</button></td><td>${q.pass}/5${q.filled < 5 ? `<br><span class="sub">${q.filled} filled</span>` : ''}</td><td class="l">${esc(db[s].moat || '—')}</td><td>${money(p)}</td><td>${money(v.iv)}</td><td>${money(v.buy)}</td><td class="l">${v.iv ? verdict(p, v) : 'Add Screener.in data'}</td><td><button type="button" class="chip" data-del="${esc(s)}">Remove</button></td></tr>`;
-          }).join('') + '</table></div>';
+        const rows = [...new Set([...held(), ...picks, ...Object.keys(db).filter(s => Object.keys(FIELDS).some(k => db[s][k]))])];
+        el('list').innerHTML = '<div class="scroll"><table><tr><th class="l">Stock</th><th>Quality</th><th class="l">Moat</th><th>Price</th><th>Intrinsic value</th><th>Buy below</th><th class="l">Verdict</th></tr>' + rows.map(s => {
+          const q = score(s), v = value(s), p = market(s).price;
+          return `<tr><td class="l"><button type="button" class="chip" data-pick="${esc(s)}">${esc(s)}</button></td><td>${q.filled ? q.pass + '/' + q.total : '—'}${q.fin ? '<br><span class="sub">financial</span>' : ''}</td><td class="l">${esc((db[s] && db[s].moat) || '—')}</td><td>${money(p)}</td><td>${money(v.iv)}</td><td>${money(v.buy)}</td><td class="l">${verdict(p, v)}</td></tr>`;
+        }).join('') + '</table></div>';
       }
       function drawAuto() {
         if (!sym) { el('auto').innerHTML = '<p class="sub">Pick a holding or type a symbol.</p>'; return }
@@ -813,40 +823,46 @@
       }
       function pick(s) {
         sym = s; el('sym').value = s;
-        const d = db[s] || {};
+        const d = eff(s), a = auto[s] || {};
         const f = (k, label, ph) => `<label class="chip">${label} <input type="text" data-k="${k}" value="${esc(d[k] ?? '')}" placeholder="${ph ?? ''}"></label>`;
         const sel = (k, label, list) => `<label class="chip">${label} <select data-k="${k}">${['', ...list].map(o => `<option value="${o}"${o === (d[k] || '') ? ' selected' : ''}>${o || 'Choose'}</option>`).join('')}</select></label>`;
-        el('stock').innerHTML = `<section class="card"><h2>${esc(s)}: business quality</h2><p class="d">Paste from <a class="link" target="_blank" rel="noopener" href="https://www.screener.in/company/${encodeURIComponent(s)}/">Screener.in</a>. Saved in this browser.</p>`
-          + f('roe', 'ROE %') + f('de', 'Debt-to-equity') + f('npm', 'Net profit margin %') + f('fcf', 'Free cash flow ₹ Cr') + sel('growth', 'Consistent 5Y/10Y profit growth', ['Yes', 'No']) + sel('moat', 'Durable moat', ['Wide', 'Narrow', 'None'])
-          + '<div id="badge"></div><p class="sub">Moat is your own judgement and is shown beside the score, not counted in it. Banks, NBFCs and housing finance companies need different tests: debt and cash flow mislead for lenders.</p></section>'
-          + '<section class="card"><h2>Intrinsic value: 10-year DCF</h2>' + f('fps', 'FCF per share ₹') + f('g', 'Growth %', DEF.g) + f('tg', 'Terminal growth %', DEF.tg) + f('d', 'Discount rate %', DEF.d) + f('mos', 'Margin of safety %', DEF.mos)
-          + '<p class="sub">FCF per share = free cash flow (₹ Cr) ÷ shares outstanding (Cr). One unusual year can distort it, so consider a 3 to 5 year average.</p><div id="val"></div></section>';
+        const note = a.lastUpdated ? `Auto-loaded from Yahoo Finance on ${esc(a.lastUpdated.slice(0, 10))} · Override if needed` : 'No Yahoo Finance data for this stock yet · Override if needed';
+        el('stock').innerHTML = `<section class="card"><h2>${esc(s)}: business quality</h2><p class="d">${note}</p><div id="badge"></div>`
+          + f('roe', 'ROE %') + f('de', 'Debt-to-equity') + f('npm', 'Net profit margin %') + f('fcf', 'Free cash flow ₹ Cr') + sel('growth', 'Consistent profit growth', ['Yes', 'No']) + sel('moat', 'Moat (your view, optional)', ['Wide', 'Narrow', 'None'])
+          + '<button type="button" class="chip" data-reset>Reset to Auto</button>'
+          + `<p class="sub">Growth means profit rose over the ${a.profitYears || 'about 4'} years Yahoo provides, with no loss and at most one fall. That is shorter than 5 or 10 years.</p></section>`
+          + '<section class="card"><h2>Intrinsic value: 10-year DCF</h2><div id="val"></div>' + f('fps', 'FCF per share ₹') + f('g', 'Growth %', DEF.g) + f('tg', 'Terminal growth %', DEF.tg) + f('d', 'Discount rate %', DEF.d) + f('mos', 'Margin of safety %', DEF.mos)
+          + '<p class="sub">FCF comes from a single recent period and can swing widely. Check it against several years before relying on the value.</p></section>';
         drawAuto(); drawOutputs();
       }
       function save() {
-        try { localStorage.setItem(KEY, JSON.stringify(db)) } catch (e) { el('auto').insertAdjacentHTML('beforeend', '<p class="dn">This browser could not save your numbers.</p>') }
+        try { localStorage.setItem(KEY, JSON.stringify(db)) } catch (e) { el('auto').insertAdjacentHTML('beforeend', '<p class="dn">This browser could not save your override.</p>') }
       }
       el('stock').oninput = e => {
         const k = e.target.dataset.k; if (!k) return;
-        (db[sym] ??= {})[k] = e.target.value.trim();
+        const v = e.target.value.trim(), d = db[sym] ??= {};
+        if (v) d[k] = v; else delete d[k];
         save(); drawOutputs(); drawList();
       };
-      el('sym').onchange = e => { const s = e.target.value.trim().toUpperCase(); if (quotes[s] || db[s]) pick(s); else el('auto').innerHTML = '<p class="sub">That symbol is not in the loaded NSE list.</p>', el('stock').innerHTML = '', sym = '' };
+      el('sym').onchange = e => { const s = e.target.value.trim().toUpperCase(); if (quotes[s] || auto[s]) pick(s); else { sym = ''; el('stock').innerHTML = ''; el('auto').innerHTML = '<p class="sub">That symbol is not in the loaded NSE list.</p>' } };
       document.addEventListener('click', e => {
-        const p = e.target.closest('[data-pick]'), x = e.target.closest('[data-del]');
+        const p = e.target.closest('[data-pick]');
         if (p) pick(p.dataset.pick);
-        if (x) {
-          if (x.textContent !== 'Confirm') { x.textContent = 'Confirm'; return }
-          delete db[x.dataset.del]; save(); drawList(); if (x.dataset.del === sym) pick(sym);
-        }
+        if (e.target.closest('[data-reset]')) { db[sym] = db[sym] && db[sym].moat ? { moat: db[sym].moat } : {}; save(); pick(sym); drawList() }
       });
-      const held = ((read('holdings') || {}).rows || []).map(r => r.symbol);
-      el('chips').innerHTML = (held.length ? held : ['SWIGGY', 'INDIASHLTR', 'AMBUJACEM', 'SAIL']).map(s => `<button type="button" class="chip" data-pick="${esc(s)}">${esc(s)}</button> `).join('');
+      const held = () => { const h = ((read('holdings') || {}).rows || []).map(r => r.symbol); return h.length ? h : ['SWIGGY', 'INDIASHLTR', 'AMBUJACEM', 'SAIL'] };
+      el('chips').innerHTML = held().map(s => `<button type="button" class="chip" data-pick="${esc(s)}">${esc(s)}</button> `).join('');
       const get = f => fetch(f, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
-      const refresh = () => { el('syms').innerHTML = Object.keys(quotes).sort().map(s => `<option value="${esc(s)}">`).join(''); drawAuto(); drawOutputs(); drawList() };
-      refresh();
-      get('quotes.json').then(j => { if (j) { quotes = j.quotes; asof = j.asof; refresh() } else el('auto').innerHTML = '<p class="dn">Price data could not be loaded.</p>' });
-      get('winners.json').then(j => { if (j) { year = j; refresh() } });
+      sym = held()[0];
+      Promise.all([get('quotes.json'), get('winners.json'), get('data/fundamentals.json'), get('latest.json')]).then(([q, w, f, l]) => {
+        if (q) { quotes = q.quotes; asof = q.asof }
+        year = w; auto = f || {};
+        picks = l ? [...(l.top5_overall || []), ...(l.potential_top5 || [])].map(r => r.symbol) : [];
+        el('syms').innerHTML = Object.keys(quotes).sort().map(s => `<option value="${esc(s)}">`).join('');
+        pick(sym); drawList();
+        if (!q) el('auto').insertAdjacentHTML('beforeend', '<p class="dn">Price data could not be loaded.</p>');
+        if (!f) el('auto').insertAdjacentHTML('beforeend', '<p class="sub">Fundamentals are not available yet. They appear after the daily GitHub Action runs.</p>');
+      });
     })();
   </script>
 </body>

@@ -1,0 +1,5 @@
+# symbols always fetched and listed (no quantities)
+SWIGGY
+INDIASHLTR
+AMBUJACEM
+SAIL
