@@ -388,6 +388,8 @@ def analyze_data(data: dict[str, pd.DataFrame], sectors: dict[str,str], fundamen
     return {"asof":str(asof.date()),"generated":datetime.now(IST).isoformat(timespec="seconds"),
             "data_source":"NSE EQ bhavcopy cache","index_symbol":ix_symbol,"regime":regime,
             "sectors":sector_rows[:12],"candidates":rows[:top],"candidate_count":len(rows),
+            "eligible_candidates":[r for r in rows if r["eligible"]][:top],
+            "watchlist":[r for r in rows if not r["eligible"]][:top],
             "eligible_count":n_eligible,"watchlist_count":len(rows)-n_eligible,"funnel":funnel,
             "weights":{k:v*100 for k,v in SCORE_WEIGHTS.items()},
             "methodology":{"minimum_turnover_cr":MIN_TURNOVER_CR,"minimum_room_r":MIN_ROOM_R,"minimum_score":MIN_SCORE,

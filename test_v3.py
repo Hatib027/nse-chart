@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import nse_scanner as ns
 import v3_engine as v3
+import v3_variants as vv
 
 
 def make_hist(n_days=330, n_stocks=36, seed=3, split_at=None, drift=.0009, last_day=None):
@@ -185,6 +186,45 @@ class A5Sectors(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp()) / "o.csv"; tmp.write_text("symbol,sector\nA,PSU Bank\n")
         out = ns.apply_sector_overrides(base, tmp).set_index("symbol").sector
         self.assertEqual(out.to_dict(), {"A": "PSU Bank", "B": "Energy"})
+
+
+class EligibilitySplit(unittest.TestCase):
+    def test_no_score_below_65_in_eligible_list(self):
+        below = 0
+        for seed in range(6):
+            hist, sec = make_hist(seed=seed)
+            res = v3.analyze(hist, sec, {}, 16000)
+            for r in res["eligible_candidates"]:
+                self.assertGreaterEqual(r["score"], 65, r["symbol"])
+                self.assertTrue(r["eligible"])
+            for r in res["watchlist"]:
+                self.assertFalse(r["eligible"])
+                below += r["score"] < 65
+        self.assertGreater(below, 0, "the data must include stocks under the cutoff, or this test proves nothing")
+
+
+class ExitVariants(unittest.TestCase):
+    def frame(self, bars):
+        d = pd.DataFrame(bars, columns=["open", "high", "low", "close", "ema20"], index=pd.bdate_range("2024-01-01", periods=len(bars)))
+        d["atr"] = 2.0
+        return d
+
+    def test_close_below_ema20_exits_trailing_variant(self):
+        d = self.frame([(100, 101, 99, 100, 95), (100, 102, 99, 101, 96), (101, 102, 99, 98, 99)])
+        t = vv.simulate(d, d.index[0], 2.0, vv.VARIANTS["B"])
+        self.assertEqual((t["reason"], t["holding_days"]), ("EMA20", 2))
+
+    def test_chandelier_stop_ratchets_up(self):
+        d = self.frame([(100, 101, 99, 100, 90), (100, 110, 99, 109, 91), (108, 109, 105, 107, 92)])
+        t = vv.simulate(d, d.index[0], 2.0, vv.VARIANTS["B"])
+        self.assertEqual((t["reason"], t["holding_days"]), ("STOP", 2))       # 110 - 2*2 = 106
+        self.assertGreater(t["r"], 0)
+
+    def test_no_data_after_development_end(self):
+        dates = np.array(pd.bdate_range(end=vv.DEV_END, periods=1400))
+        _, days = vv.signal_grid(dates)
+        i = int(np.searchsorted(dates, np.datetime64(days[-1])))
+        self.assertGreaterEqual(len(dates) - 1 - i, vv.LAST_HOLD)
 
 
 if __name__ == "__main__":
