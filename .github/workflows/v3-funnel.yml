@@ -1,15 +1,16 @@
 name: v3-funnel
-# Runs on push or manually: counts how many stocks each V3 rule removes, by month. Diagnostic only, changes no rule.
+# Runs after a successful nse-eod-sync, or manually: counts how many stocks each V3 rule removes, by month. Diagnostic only, changes no rule.
 on:
-  push:
-    branches: [master, main]
-    paths: ['v3_funnel.py', '.github/workflows/v3-funnel.yml']
+  workflow_run:
+    workflows: [nse-eod-sync]
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: write
 concurrency: v3-funnel
 jobs:
   funnel:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

@@ -1,14 +1,15 @@
 name: v3-lab
 on:
-  push:
-    branches: [master, main]
-    paths: ['v3_lab.py', '.github/workflows/v3-lab.yml']
+  workflow_run:
+    workflows: [nse-eod-sync]
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: write
 concurrency: v3-lab
 jobs:
   lab:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
