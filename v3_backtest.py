@@ -79,7 +79,7 @@ def _stats(trades):
 
 
 def _pick_v3(prepared, sectors, fundamentals, day):
-    try: result=v3.analyze_data(prepared,sectors,fundamentals,capital=CAPITAL,asof=day)
+    try: result=v3.analyze_data(prepared,sectors,fundamentals,capital=CAPITAL,asof=day,market_prices=True)
     except (ValueError,KeyError): return []
     return [r for r in result["candidates"] if r["status"]=="READY"][:5]
 
@@ -140,22 +140,32 @@ def run(hist,sectors,fundamentals,years=5):
     # No point-in-time fundamental snapshots exist in the supplied project archive.
     # Use neutral fundamental scores in every historical fold rather than leaking today's data backwards.
     historical_fundamentals={}
+    failed=0
+    sector_frame=pd.DataFrame({"symbol":list(sectors),"sector":list(sectors.values())})
     for i,day in enumerate(signal_dates):
-        past=hist[hist.date<=day]
+        day=pd.Timestamp(day)
+        # Same 420-day window as the live scan, and only names build() would keep, to stay within CI time.
+        past=hist[(hist.date<=day)&(hist.date>day-pd.Timedelta(days=420))]
+        recent=past.groupby("symbol").tail(20).groupby("symbol").agg(turn=("turnover_cr","mean"),close=("close","last"))
+        keep=recent[(recent.turn>=args.min_turnover_cr)&(recent.close>=args.min_price)].index
+        past=past[past.symbol.isin(keep)]
         try:
-            df,secs,tops=ns.build(past, pd.DataFrame({"symbol":list(sectors),"sector":list(sectors.values())}), args, deals=None)
+            df,secs,tops=ns.build(past, sector_frame, args, deals=None)
             p1=ns.pick_overall_v1(df,n=5,per_sector=2)
             p2=ns.pick_overall_v2(df,n=5,per_sector=2)
             for key,idxs in (("v1",p1),("v2",p2)):
                 for idx in idxs:
                     row=df.loc[idx]; trade=_simulate(by_symbol,row.symbol,day,float(row.atr),sessions=sessions)
                     if trade: records[key].append(trade)
-        except Exception:
-            pass
+        except Exception as exc:
+            failed+=1
+            if failed==1: print(f"V1/V2 failed on {day.date()}: {type(exc).__name__}: {exc}",flush=True)
         for row in _pick_v3(prepared,sectors,historical_fundamentals,pd.Timestamp(day)):
             trade=_simulate(by_symbol,row["symbol"],day,float(row["atr"]),sessions=sessions)
             if trade: records["v3"].append(trade)
-        if (i+1)%25==0: print(f"processed {i+1}/{len(signal_dates)} signal dates")
+        if (i+1)%25==0: print(f"processed {i+1}/{len(signal_dates)} signal dates",flush=True)
+    if failed>len(signal_dates)//10:
+        raise RuntimeError(f"V1/V2 failed on {failed} of {len(signal_dates)} signal dates; no report written")
     # Final 20% of signal dates is the untouched OOS period; earlier dates are development.
     cut=int(len(signal_dates)*.8); oos_start=pd.Timestamp(signal_dates[cut])
     output={}

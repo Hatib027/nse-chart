@@ -19,15 +19,32 @@ jobs:
       - run: pip install pandas numpy
       - run: python -m unittest test_swing -v
       - run: python swing_engine.py backtest --years 5
-      - name: V3 backtest
-        continue-on-error: true
-        run: python v3_backtest.py --years 5
       - run: |
           git config user.name "nse-bot"
           git config user.email "bot@users.noreply.github.com"
           git add public/data/swing_backtest.json
-          if [ -f public/data/v3_backtest.json ]; then git add public/data/v3_backtest.json; fi
           git diff --cached --quiet && exit 0
           git commit -m "swing backtest"
+          git pull --rebase -X theirs
+          git push
+  v3:                         # separate job: a swing failure or timeout no longer blocks the V3 report
+    needs: run
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/cache@v4
+        with: {path: data, key: "v3bt-${{ github.run_id }}", restore-keys: "v3bt-\nbt-"}
+      - run: pip install pandas numpy
+      - run: python v3_backtest.py --years 5
+      - run: |
+          git config user.name "nse-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add public/data/v3_backtest.json
+          git diff --cached --quiet && exit 0
+          git commit -m "v3 backtest"
           git pull --rebase -X theirs
           git push
