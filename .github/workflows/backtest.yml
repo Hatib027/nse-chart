@@ -1,17 +1,42 @@
 name: swing-backtest
 on:
+  workflow_run:               # after each successful daily scan (at most one report per IST day)
+    workflows: [nse-eod-sync]
+    types: [completed]
+    branches: [master, main]
   push:                       # runs on the first push, and again only if the strategy changes
     branches: [master, main]
     paths: ['swing_engine.py', 'v3_engine.py', 'v3_backtest.py', '.github/workflows/backtest.yml']
   workflow_dispatch:
 permissions:
   contents: write
+concurrency: swing-backtest   # never two backtests at once; a later one waits
 jobs:
+  gate:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.ref }}", fetch-depth: 0}
+      - id: check
+        env: {TZ: Asia/Kolkata}
+        run: |
+          last=$(git log -1 --date=format-local:%F --format=%cd -- public/data/v3_backtest.json)
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ] && [ "$last" = "$(date +%F)" ]; then
+            echo "go=false" >> "$GITHUB_OUTPUT"; echo "V3 report already built today, skipping"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
   run:
+    needs: gate
+    if: ${{ needs.gate.outputs.go == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with: {ref: "${{ github.ref }}"}
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - uses: actions/cache@v4
@@ -28,12 +53,13 @@ jobs:
           git pull --rebase -X theirs
           git push
   v3:                         # separate job: a swing failure or timeout no longer blocks the V3 report
-    needs: run
-    if: ${{ !cancelled() }}
+    needs: [gate, run]
+    if: ${{ !cancelled() && needs.gate.outputs.go == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+        with: {ref: "${{ github.ref }}"}
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - uses: actions/cache@v4
