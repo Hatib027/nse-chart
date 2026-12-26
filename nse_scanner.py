@@ -44,6 +44,7 @@ SECTOR_LISTS = {
     "Consumer Durables": "ind_niftyconsumerdurableslist.csv", "Oil & Gas": "ind_niftyoilgaslist.csv",
 }
 MIN_HISTORY = 50
+MARKER_TRUST_DAYS = 10     # "holiday" markers younger than this are re-checked, never trusted
 MAX_POSITION = 0.30        # max share of the account in one stock
 COST = 0.0030              # round trip: STT, stamp duty, brokerage, GST
 POT_HOLDS = (20, 30)       # extra horizons for mean-reversion setups
@@ -77,9 +78,17 @@ def http_get(url, timeout=25, tries=3):
         time.sleep(2 * (k + 1))
 
 
+class WrongDateFile(ValueError):
+    """NSE served a file whose own trade date is not the date in the URL (holiday copy / placeholder)."""
+
+
 def parse_bhav(raw: bytes, d: date) -> pd.DataFrame:
     df = pd.read_csv(io.BytesIO(raw), skipinitialspace=True)
     df.columns = [c.strip().upper() for c in df.columns]
+    if "DATE1" in df.columns:                      # trade date printed inside the file, e.g. " 24-Dec-2026"
+        inside = pd.to_datetime(df["DATE1"].astype(str).str.strip(), format="%d-%b-%Y", errors="coerce").dropna()
+        if len(inside) and inside.mode().iloc[0].date() != d:
+            raise WrongDateFile(f"file for {d} contains trade date {inside.mode().iloc[0]:%d-%b-%Y}")
     df = df[df["SERIES"].astype(str).str.strip() == "EQ"].copy()
     num = ["PREV_CLOSE", "OPEN_PRICE", "HIGH_PRICE", "LOW_PRICE", "CLOSE_PRICE",
            "TTL_TRD_QNTY", "TURNOVER_LACS", "NO_OF_TRADES", "DELIV_QTY", "DELIV_PER"]
@@ -103,6 +112,8 @@ def load_history(cache: Path, end: date, calendar_days=330, polite_sleep=0.6, of
         if d.weekday() < 5:
             f, none = cache / f"{d:%Y%m%d}.csv", cache / f"{d:%Y%m%d}.none"
             cached = f.exists()
+            # a "no data" marker is trusted only once the date is old; recent dates are re-checked every run
+            marker = none.exists() and (end - d).days > MARKER_TRUST_DAYS
             if cached:
                 try:
                     frames.append(parse_bhav(f.read_bytes(), d))
@@ -110,13 +121,17 @@ def load_history(cache: Path, end: date, calendar_days=330, polite_sleep=0.6, of
                     warn(f"  ! {d} unreadable cache file removed ({type(e).__name__})")
                     f.unlink()
                     cached = False
-            if not cached and not none.exists() and not offline:
+            if not cached and not marker and not offline:
                 try:
                     raw = http_get(BHAV_URL.format(d=f"{d:%d%m%Y}"))
                     day = parse_bhav(raw, d)    # parse first, so a bad download is never cached
                     f.write_bytes(raw)
                     frames.append(day)
                     time.sleep(polite_sleep)
+                except WrongDateFile as e:      # holiday served as a copy of another day: not a session
+                    warn(f"  ! {d} ignored: {e}")
+                    if d != end:
+                        none.write_text("wrong-date")
                 except urllib.error.HTTPError as e:
                     if e.code == 404:           # holiday / not yet published
                         if d != end:            # today's file may simply not be out yet
@@ -128,7 +143,25 @@ def load_history(cache: Path, end: date, calendar_days=330, polite_sleep=0.6, of
         d -= timedelta(days=1)
     if not frames:
         sys.exit("No bhavcopy data loaded. Check network / NSE availability.")
-    return drop_repeated_days(pd.concat(frames).sort_values(["symbol", "date"]).reset_index(drop=True))
+    hist = drop_repeated_days(pd.concat(frames).sort_values(["symbol", "date"]).reset_index(drop=True))
+    for d0, d1, share in find_missing_sessions(hist):
+        warn(f"  ! sessions missing between {d0:%d-%b-%Y} and {d1:%d-%b-%Y} ({share:.0%} of prev_close values break)")
+    return hist
+
+
+def find_missing_sessions(hist: pd.DataFrame, tol=0.005, share=0.25):
+    """Consecutive cached dates whose prev_close does not match the earlier date's close for most symbols.
+
+    On a genuine holiday gap prev_close equals the last close. If a real session is absent from the cache,
+    most symbols break, and any return series chained through that gap silently loses that day's move."""
+    out, dates = [], sorted(hist.date.unique())
+    by = {d: g.set_index("symbol") for d, g in hist.groupby("date")}
+    for d0, d1 in zip(dates, dates[1:]):
+        j = by[d0][["close"]].join(by[d1][["prev_close"]], how="inner").dropna()
+        if len(j) < 20: continue
+        broken = float((abs(j.prev_close / j.close - 1) > tol).mean())
+        if broken > share: out.append((pd.Timestamp(d0), pd.Timestamp(d1), broken))
+    return out
 
 
 def drop_repeated_days(hist: pd.DataFrame) -> pd.DataFrame:
@@ -155,7 +188,20 @@ def load_sectors(path: Path) -> pd.DataFrame:
                 warn(f"  ! sector {sec}: {e}")
         # first listing wins (a stock in 'Bank' and 'Fin Services' stays 'Bank')
         pd.DataFrame(rows, columns=["symbol", "sector"]).drop_duplicates("symbol").to_csv(path, index=False)
-    return pd.read_csv(path)
+    return apply_sector_overrides(pd.read_csv(path), path.with_name("sector_overrides.csv"))
+
+
+def apply_sector_overrides(sec: pd.DataFrame, path: Path) -> pd.DataFrame:
+    """Hand-checked corrections win over the 'first index list wins' rule that built sectors.csv."""
+    sec = sec.copy()
+    sec["symbol"] = sec["symbol"].astype(str).str.strip()
+    sec["sector"] = sec["sector"].astype(str).str.strip()
+    if Path(path).exists():
+        ov = pd.read_csv(path, comment="#", skipinitialspace=True).dropna(subset=["symbol", "sector"])
+        ov["symbol"], ov["sector"] = ov["symbol"].astype(str).str.strip(), ov["sector"].astype(str).str.strip()
+        ov = ov.drop_duplicates("symbol", keep="last")
+        sec = pd.concat([sec[~sec.symbol.isin(ov.symbol)], ov[["symbol", "sector"]]], ignore_index=True)
+    return sec.drop_duplicates("symbol", keep="last").reset_index(drop=True)
 
 
 def _norm_deals(t: pd.DataFrame, kind: str, fallback: date) -> pd.DataFrame:

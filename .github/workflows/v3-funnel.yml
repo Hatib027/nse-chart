@@ -1,0 +1,29 @@
+name: v3-funnel
+# Manual: counts how many stocks each V3 rule removes, by month. Diagnostic only, changes no rule.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: v3-funnel
+jobs:
+  funnel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/cache@v4
+        with: {path: data, key: "v3bt-${{ github.run_id }}", restore-keys: "v3bt-\nbt-"}
+      - run: pip install pandas numpy
+      - run: python -m unittest test_v3 -v
+      - run: python v3_funnel.py --years 5 | tee funnel.md
+      - run: cat funnel.md >> "$GITHUB_STEP_SUMMARY"
+      - run: |
+          git config user.name "nse-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add public/data/v3_funnel.json
+          git diff --cached --quiet && exit 0
+          git commit -m "v3 funnel"
+          git pull --rebase -X theirs
+          git push

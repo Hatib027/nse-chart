@@ -1,0 +1,18 @@
+symbol,sector
+# Hand-checked corrections applied on top of sectors.csv (which was built with "first index list wins").
+# BANKBARODA, SBIN, PNB, CANBK, UNIONBANK are government-owned banks but landed in "Bank" because that list was read first.
+BANKBARODA,PSU Bank
+SBIN,PSU Bank
+PNB,PSU Bank
+CANBK,PSU Bank
+UNIONBANK,PSU Bank
+# SIEMENS is an industrial automation / electrical equipment company, not an energy producer or utility.
+# These peers were grouped under "Energy" only because they sit in the Nifty Energy list. Please verify against NSE.
+SIEMENS,Capital Goods
+ABB,Capital Goods
+BHEL,Capital Goods
+CGPOWER,Capital Goods
+POWERINDIA,Capital Goods
+GVT&D,Capital Goods
+THERMAX,Capital Goods
+TDPOWERSYS,Capital Goods

@@ -75,7 +75,7 @@ def picks_for(kind, rows, momentum, regime, index_row):
     if kind == "momentum":
         return [(s, a) for s, _, a in momentum[:TOP_N]] if above200 else []
     leaders = {s for s, pct, _ in momentum if pct >= 0.80}
-    confirmed = [r for r in rows if r["setup"] != "DEVELOPING" and r["score"] >= 65]
+    confirmed = [r for r in rows if r["eligible"]]      # same stock-level rules as the live scan (score, ADX/DI, 2R room)
     bullish = regime["classification"] == "BULLISH"
     if kind == "broad_leader":
         ok = above200 and (regime["breadth_pct"] or 0) >= 50
