@@ -239,7 +239,7 @@ def analyze(hist: pd.DataFrame, sectors: dict[str,str], fundamentals: dict | Non
 
 def analyze_data(data: dict[str, pd.DataFrame], sectors: dict[str,str], fundamentals: dict | None = None,
                  capital: float = CAPITAL_DEFAULT, asof: pd.Timestamp | None = None,
-                 market_prices: bool = False) -> dict:
+                 market_prices: bool = False, top: int | None = 10) -> dict:
     """Score precomputed causal indicator frames; used by live scan and efficient walk-forward."""
     if not data: raise ValueError("No prepared historical market data supplied")
     asof = pd.Timestamp(asof or max(g.index.max() for g in data.values()))
@@ -315,7 +315,7 @@ def analyze_data(data: dict[str, pd.DataFrame], sectors: dict[str,str], fundamen
     eligible.sort(key=lambda r:(r["status"]!="READY",-r["score"]))
     return {"asof":str(asof.date()),"generated":datetime.now(IST).isoformat(timespec="seconds"),
             "data_source":"NSE EQ bhavcopy cache","index_symbol":ix_symbol,"regime":regime,
-            "sectors":sector_rows[:12],"candidates":eligible[:10],"candidate_count":len(eligible),
+            "sectors":sector_rows[:12],"candidates":eligible[:top],"candidate_count":len(eligible),
             "weights":{k:v*100 for k,v in SCORE_WEIGHTS.items()},
             "methodology":{"minimum_turnover_cr":MIN_TURNOVER_CR,"minimum_rr":2.0,"risk_per_trade_pct":RISK_PER_TRADE*100,
              "capital":capital,"note":"Experimental rules. Prices and indicators are computed only from supplied historical bars."}}
