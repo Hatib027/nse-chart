@@ -1,9 +1,10 @@
 name: v3-funnel
-# Runs weekdays 18:00 IST, or manually: counts how many stocks each V3 rule removes, by month. Diagnostic only, changes no rule.
+# Runs on push or manually: counts how many stocks each V3 rule removes, by month. Diagnostic only, changes no rule.
 on:
+  push:
+    branches: [master, main]
+    paths: ['v3_funnel.py', '.github/workflows/v3-funnel.yml']
   workflow_dispatch:
-  schedule:
-    - cron: "30 12 * * 1-5"  # 12:30 UTC = 18:00 IST, Mon-Fri
 permissions:
   contents: write
 concurrency: v3-funnel
