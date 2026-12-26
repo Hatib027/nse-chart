@@ -2,6 +2,7 @@
 
 No bar after DEV_END is ever loaded, so the out-of-sample period cannot influence anything.
 Entry rules are the existing ones; only stop, target, trailing exit, hold and (variant C) a gate differ.
+Costs: 0.3% fees plus 0.1% slippage on EACH side = 0.8% round trip. 0.5% (v3_backtest.py) is shown for comparison.
 Usage: python v3_variants.py [--offline]
 """
 import argparse, json, os
@@ -14,8 +15,9 @@ import nse_scanner as ns
 import v3_engine as v3
 import v3_backtest as bt
 
-DEV_START, DEV_END = pd.Timestamp("2021-09-28"), pd.Timestamp("2025-11-12")
+DEV_START, DEV_END = pd.Timestamp("2021-09-28"), pd.Timestamp("2025-11-17")
 WARMUP, STEP = 210, 5
+FEES = 0.006                # 0.3% per side; with 0.1% slippage per side this is 0.8% round trip
 VARIANTS = {
     "Baseline":   dict(stop=1.5, target=2,    hold=15, trail=False, gate=False),
     "A":          dict(stop=2.0, target=3,    hold=40, trail=False, gate=False),
@@ -25,7 +27,7 @@ VARIANTS = {
 LAST_HOLD = max(v["hold"] for v in VARIANTS.values())
 
 
-def simulate(d, day, atr, v, cost=bt.ROUND_TRIP_COST, slip=bt.SLIPPAGE_PER_SIDE):
+def simulate(d, day, atr, v, cost=FEES, slip=bt.SLIPPAGE_PER_SIDE):
     """d: adjusted indicator frame indexed by date; atr: signal-day ATR on the same adjusted scale."""
     if day not in d.index or not np.isfinite(atr) or atr <= 0: return None
     i = d.index.get_loc(day)
@@ -51,15 +53,14 @@ def simulate(d, day, atr, v, cost=bt.ROUND_TRIP_COST, slip=bt.SLIPPAGE_PER_SIDE)
     exit_px = float(px) * (1 - slip)
     return {"signal_date": str(day.date()), "entry_date": str(fwd.index[0].date()), "exit_date": str(fwd.index[held - 1].date()),
             "gross_return": float(px) / raw - 1, "net_return": exit_px / entry - 1 - cost,
-            "r": (exit_px - entry - cost * entry) / risk, "reason": why, "holding_days": held}
+            "r": (exit_px - entry - cost * entry) / risk, "gross_r": (float(px) - raw) / risk, "reason": why, "holding_days": held}
 
 
 def stats(trades):
     s = bt._stats(trades)
     s["gross_avg_return_pct"] = round(float(np.mean([t["gross_return"] for t in trades])) * 100, 3) if trades else None
-    s["expectancy_r_at_0.8pct"] = None
-    if trades:                                              # stress case: 0.6% fees + 0.2% slippage
-        s["expectancy_r_at_0.8pct"] = round(float(np.mean([t["r_stress"] for t in trades])), 3)
+    s["expectancy_r_at_0.5pct"] = round(float(np.mean([t["r_old_cost"] for t in trades])), 3) if trades else None
+    s["gross_r"] = round(float(np.mean([t["gross_r"] for t in trades])), 3) if trades else None
     return s
 
 
@@ -116,7 +117,7 @@ def run(hist, sectors):
                 if v["gate"] and not gate: continue
                 t = simulate(frames[sym], day, atr, v)
                 if not t: continue
-                t["r_stress"] = simulate(frames[sym], day, atr, v, cost=.006)["r"]
+                t["r_old_cost"] = simulate(frames[sym], day, atr, v, cost=bt.ROUND_TRIP_COST)["r"]
                 if t["entry_date"] in nifty.index.strftime("%Y-%m-%d"):
                     a, b = pd.Timestamp(t["entry_date"]), pd.Timestamp(t["exit_date"])
                     t["nifty_same_window"] = float(nifty.close.asof(b) / nifty.open.asof(a) - 1)
@@ -137,9 +138,17 @@ def run(hist, sectors):
             "signals_blocked_by_gate": blocked, "results": results, "niftybees_buy_and_hold": benchmark}
 
 
+def reason(s):
+    """Why a run lost money: the entries themselves, or what trading them costs."""
+    if not s["trades"]: return "no trades, so nothing can be concluded"
+    if s["gross_r"] <= 0:
+        return f"weak entry/exit edge: loses even before costs (gross {s['gross_r']}R, win rate {s['win_rate']}%)"
+    return f"cost drag: {s['gross_r']}R before costs becomes {s['expectancy_r']}R after (win rate {s['win_rate']}%)"
+
+
 def report(out):
     cols = [("Trades", "trades"), ("Win %", "win_rate"), ("Gross %", "gross_avg_return_pct"), ("Net %", "net_avg_return_pct"),
-            ("Exp. R", "expectancy_r"), ("R at 0.8%", "expectancy_r_at_0.8pct"), ("PF", "profit_factor"),
+            ("Exp. R", "expectancy_r"), ("Gross R", "gross_r"), ("R at 0.5%", "expectancy_r_at_0.5pct"), ("PF", "profit_factor"),
             ("Max DD %", "max_drawdown_pct"), ("Avg hold", "avg_holding_days"), ("NIFTY same window %", "nifty_same_window_avg_pct")]
     lines = [f"## Development set only: {out['development'][0]} to {out['development'][1]} (last signal {out['last_signal']})", "",
              "| Run | " + " | ".join(c for c, _ in cols) + " |", "|---" * (len(cols) + 1) + "|"]
@@ -147,8 +156,12 @@ def report(out):
     lines += ["", f"NIFTYBEES buy-and-hold: {out['niftybees_buy_and_hold']}",
               f"Signals blocked by the variant C gate: {out['signals_blocked_by_gate']}", ""]
     good = [n for n, s in out["results"].items() if (s["expectancy_r"] or 0) > 0]
-    lines.append(f"Positive net expectancy after costs: {', '.join(good)}" if good
-                 else "NONE of the variants achieved positive net expectancy R after costs.")
+    if good:
+        lines.append("Positive net expectancy after 0.8% costs. Paper-trade candidates only; the live model is unchanged:")
+        lines += [f"- {n}: {out['results'][n]['expectancy_r']}R over {out['results'][n]['trades']} trades" for n in good]
+    else:
+        lines.append("NONE of the runs achieved positive net expectancy R after 0.8% costs.")
+    lines += [f"- {n} failed: {reason(s)}" for n, s in out["results"].items() if n not in good]
     return "\n".join(lines)
 
 
