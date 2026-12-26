@@ -92,12 +92,21 @@ const VIEWS = {
   'Data quality': () => card('Checks from this run', table(['Check', 'Result'], Object.entries(D.data_quality).map(([k, v]) => { const t = typeof v === 'object' ? JSON.stringify(v) : String(v); return [k.replaceAll('_', ' '), {html: `<div style="white-space:normal;max-width:900px;text-align:left">${esc(t.length > 900 ? t.slice(0, 900) + ' …' : t)}</div>`}]; }))),
 };
 
+function report() {
+  const rows = Object.entries(D.strategies).flatMap(([k, v]) => [['development', 'Development'], ['validation', 'Validation'], ['forward_oos', 'Forward OOS']].map(([p, label]) => {
+    const e = v.edge[p] || {}, a = v.portfolio[p] || {};
+    return [NAMES[k], label, e.trades ?? 0, pc(e.win_rate), n(e.expectancy_r, 3), n(e.profit_factor), a.trades ?? 0, pc(a.total_return_pct, 2), pc(a.max_drawdown_pct, 2), v.status];
+  }));
+  return card('V4 backtesting report', `<p class="sub">Net of charges and slippage. “Signal” columns take every signal at up to ₹80 risk; “₹16k” columns are what the account could actually have traded. Forward OOS counts only signals after ${esc(D.periods.lock_date)}.</p>`
+    + table(['Strategy', 'Sample', 'Signal trades', 'Win rate', 'Expectancy R', 'Profit factor', '₹16k trades', '₹16k return', '₹16k max DD', 'Status'], rows));
+}
 function draw() {
   const head = '<div class="sectionhead"><h2>V4 · research engine</h2><span>Three separate strategies · split-adjusted · ₹16,000 portfolio</span></div>';
-  if (!D) { root.innerHTML = head + '<div class="notice">V4 has not been run on real NSE data yet. Run the “v4-research” workflow in GitHub Actions. Nothing is shown until real results exist.</div>'; return; }
+  if (!D) { root.innerHTML = head + '<div class="notice">V4 backtesting report: no results yet. V4 has not been run on real NSE data yet. Run the “v4-research” workflow in GitHub Actions. Nothing is shown until real results exist.</div>'; return; }
   const pick = !['Market', 'Scanners', 'Compare', 'Development', 'OOS', 'Data quality'].includes(tab);
   root.innerHTML = head
     + `<div class="notice">As-of ${esc(D.market.asof)} · config ${esc(D.config_hash)} · data ${esc(D.data_quality.data_hash)} · ${Object.entries(D.strategies).map(([k, v]) => `<b>${NAMES[k]}: ${esc(v.status)}</b>`).join(' · ')}</div>`
+    + report()
     + `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${TABS.map(t => `<button class="button" data-tab="${t}" style="${t === tab ? 'border-color:var(--accent);color:var(--accent)' : ''}">${t}</button>`).join('')}${pick ? `<select class="button" data-who aria-label="Strategy">${Object.entries(NAMES).map(([k, v]) => `<option value="${k}" ${k === who ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}</div>`
     + VIEWS[tab]();
 }
