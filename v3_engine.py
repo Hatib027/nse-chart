@@ -45,6 +45,7 @@ def _adjusted(g: pd.DataFrame) -> pd.DataFrame:
     out = pd.DataFrame(index=g.index)
     for c in ("open", "high", "low", "close"):
         out[c] = g[c].astype(float) * factor
+    out["factor"] = factor
     out["qty"] = pd.to_numeric(g.qty, errors="coerce")
     out["turnover_cr"] = pd.to_numeric(g.turnover_cr, errors="coerce")
     return out.replace([np.inf, -np.inf], np.nan)
@@ -94,19 +95,35 @@ def indicators(g: pd.DataFrame) -> pd.DataFrame:
     return d
 
 
+PRICE_COLUMNS = ("open", "high", "low", "close", "atr", "ema9", "ema20", "ema50", "ema200", "macd", "macd_signal",
+                 "macd_hist", "prior_high20", "prior_high10", "swing_low10", "high252", "prior_high252", "low252",
+                 "last_breakout_level")
+
+
+def _market_prices(x: pd.Series) -> pd.Series:
+    """Convert one day's adjusted row back to the prices actually traded that day."""
+    x = x.copy()
+    factor = x.get("factor")
+    if _finite(factor) and factor > 0:
+        for c in PRICE_COLUMNS:
+            if c in x.index:
+                x[c] = x[c] / factor
+    return x
+
+
 def _index_symbol(hist: pd.DataFrame) -> str | None:
     for name in ("NIFTY50", "NIFTY 50", "NIFTYBEES"):
         if name in set(hist.symbol): return name
     return None
 
 
-def market_regime(data: dict[str, pd.DataFrame], asof: pd.Timestamp) -> dict:
+def market_regime(data: dict[str, pd.DataFrame], asof: pd.Timestamp, market_prices: bool = False) -> dict:
     index_symbol = next((s for s in ("NIFTY50", "NIFTY 50", "NIFTYBEES") if s in data), None)
     if not index_symbol or asof not in data[index_symbol].index:
         return {"classification": "UNKNOWN", "label": "Insufficient index data", "index_symbol": index_symbol,
                 "breadth_pct": None, "volatility": None, "ema": {}}
     ix = data[index_symbol].loc[:asof]
-    x = ix.iloc[-1]
+    x = _market_prices(ix.iloc[-1]) if market_prices else ix.iloc[-1]
     eligible = [g.loc[asof] for s, g in data.items() if s != index_symbol and asof in g.index and _finite(g.loc[asof].get("ema50"))]
     breadth = 100 * np.mean([r.close > r.ema50 for r in eligible]) if eligible else np.nan
     trend_up = x.close > x.ema20 > x.ema50 > x.ema200
@@ -216,11 +233,13 @@ def analyze(hist: pd.DataFrame, sectors: dict[str,str], fundamentals: dict | Non
     asof = pd.Timestamp(asof or hist.date.max())
     hist = hist[hist.date <= asof]
     data = {s: indicators(g) for s,g in hist.groupby("symbol") if len(g) >= MIN_BARS}
-    return analyze_data(data, sectors, fundamentals, capital, asof)
+    # live scan: show today's real prices (the backtest keeps the adjusted scale it simulates on)
+    return analyze_data(data, sectors, fundamentals, capital, asof, market_prices=True)
 
 
 def analyze_data(data: dict[str, pd.DataFrame], sectors: dict[str,str], fundamentals: dict | None = None,
-                 capital: float = CAPITAL_DEFAULT, asof: pd.Timestamp | None = None) -> dict:
+                 capital: float = CAPITAL_DEFAULT, asof: pd.Timestamp | None = None,
+                 market_prices: bool = False) -> dict:
     """Score precomputed causal indicator frames; used by live scan and efficient walk-forward."""
     if not data: raise ValueError("No prepared historical market data supplied")
     asof = pd.Timestamp(asof or max(g.index.max() for g in data.values()))
@@ -231,14 +250,14 @@ def analyze_data(data: dict[str, pd.DataFrame], sectors: dict[str,str], fundamen
     if len(eligible_index_dates) == 0: raise ValueError("No index observation exists on or before requested as-of date")
     asof = eligible_index_dates.max()
     index_row = data[ix_symbol].loc[asof]
-    regime = market_regime(data, asof)
+    regime = market_regime(data, asof, market_prices)
     sector_rows = _sector_analysis(data, sectors, index_row, asof)
     sector_map = {r["sector"]: r for r in sector_rows}
     index_rs = {n: float(index_row[f"ret{n}"]) if _finite(index_row.get(f"ret{n}")) else np.nan for n in (5,21,63)}
     rows=[]
     for sym,g in data.items():
         if sym == ix_symbol or asof not in g.index: continue
-        x=g.loc[asof]; sec=sectors.get(sym,"Other"); sr=sector_map.get(sec)
+        x=_market_prices(g.loc[asof]) if market_prices else g.loc[asof]; sec=sectors.get(sym,"Other"); sr=sector_map.get(sec)
         if not sr or not _finite(x.close) or x.close <= 0 or not _finite(x.turn20) or x.turn20 < MIN_TURNOVER_CR:
             continue
         if not all(_finite(x.get(k)) for k in ("ema9","ema20","ema50","ema200","rsi","adx","atr","volx","macd_hist")):
