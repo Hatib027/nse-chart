@@ -19,7 +19,7 @@ Usage
 Only needs: pandas, numpy  (stdlib urllib for download).
 NOT investment advice. Whale = *inferred* from volume/delivery footprints, not actual identities.
 """
-import argparse, io, json, sys, time, urllib.request, urllib.error
+import argparse, hashlib, io, json, sqlite3, sys, time, urllib.request, urllib.error
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -687,6 +687,41 @@ def max_drawdown(x, hold, step):
     return float((eq / np.maximum(eq.cummax(), 1) - 1).min())
 
 
+# ───────── backtest cache: a past day's picks never need scoring twice ─────────
+ROW_KEYS = ("symbol", "sector", "close", "atr", "low10", "turnover_cr", "is_potential", "is_swing", "is_safe")
+
+
+def score_day(hist, sec, args, d):
+    """Everything the backtest needs from one past date, using only data up to that date."""
+    asof_hist = hist[hist.date <= d]
+    df, secs, tops = build(asof_hist, sec, args, deals=None)
+    if df.empty:
+        return dict(syms=[], books=[])
+    # Keep v2's historical screened-universe breadth for a like-for-like
+    # comparison; v3 regime uses market-wide breadth before screening.
+    old = regime_of(breadth_of(df))
+    now = market_regime(asof_hist, market_breadth_of(asof_hist))
+    pots = pick_potential(df, now["regime"]) if now["size_mult"] else []
+    books = [("v1", pick_overall_v1(df), 1.0),
+             ("v2", pick_overall_v2(df), 0.5 if old == "CHOPPY" else 1.0),
+             ("overall", pick_overall(df, now["regime"]), now["size_mult"]),
+             ("sector_leaders", pick_sector_leaders(df, tops), 1.0),
+             ("potential", pots, 1.0)]
+    plain = lambda v: v.item() if hasattr(v, "item") else v
+    return dict(syms=list(df.symbol.head(400)),
+                books=[(n, [{k: plain(df.at[i, k]) for k in ROW_KEYS} for i in idxs], w) for n, idxs, w in books])
+
+
+def open_bt_cache(sec, args):
+    """SQLite file inside the data/ folder. A change to this code, the sector list or the filters starts it afresh."""
+    Path(args.cache).mkdir(parents=True, exist_ok=True)
+    rules = hashlib.sha256(Path(__file__).read_bytes() + sec.to_csv(index=False).encode()
+                           + f"{args.min_price}|{args.min_turnover_cr}".encode()).hexdigest()
+    db = sqlite3.connect(Path(args.cache) / "backtest.db")
+    db.execute("CREATE TABLE IF NOT EXISTS days (date TEXT PRIMARY KEY, stamp TEXT, result TEXT)")
+    return db, rules
+
+
 def backtest(hist, sec, args):
     arrs = {s_: (g["date"].values, g["open"].values, g["high"].values, g["low"].values, g["close"].values)
             for s_, g in hist.groupby("symbol")}
@@ -695,36 +730,41 @@ def backtest(hist, sec, args):
     if len(dates) < MIN_HISTORY + hold + 5:
         return None
     cand = dates[max(MIN_HISTORY, len(dates) - hold - args.bt_days):len(dates) - hold:args.bt_step]
-    trades, base = [], []
+    trades, base, scored = [], [], 0
+    db, rules = open_bt_cache(sec, args)
+    daily = hist.groupby("date").close.agg(["size", "sum"]).round(2)   # notices late or corrected price files
     for d in cand:
         d = pd.Timestamp(d)
-        try:
-            df, secs, tops = build(hist[hist.date <= d], sec, args, deals=None)
-        except Exception as e:
-            warn(f"  ! backtest {d:%F}: {e}"); continue
-        if df.empty: continue
+        key = f"{d:%Y-%m-%d}"
+        stamp = hashlib.sha256((rules + daily[daily.index <= d].tail(60).to_csv()).encode()).hexdigest()
+        row = db.execute("SELECT result FROM days WHERE date = ? AND stamp = ?", (key, stamp)).fetchone()
+        if row:
+            day = json.loads(row[0])
+        else:
+            try:
+                day = score_day(hist, sec, args, d)
+            except Exception as e:
+                warn(f"  ! backtest {d:%F}: {e}"); continue
+            scored += 1
+            db.execute("INSERT OR REPLACE INTO days VALUES (?, ?, ?)", (key, stamp, json.dumps(day)))
+            db.commit()
+        if not day["syms"]: continue
         rets = []
-        for x in df.symbol.head(400):                       # baseline: same entry/exit timing, every liquid stock
+        for x in day["syms"]:                                # baseline: same entry/exit timing, every liquid stock
             dts, o_, _, _, c_ = arrs[x]
             i = int(dts.searchsorted(d.to_datetime64(), side="right"))
             if i + hold <= len(dts):
                 rets.append(c_[i + hold - 1] / o_[i] - 1)
         if rets:
             base.append(float(np.mean(rets)))
-        asof_hist = hist[hist.date <= d]
-        # Keep v2's historical screened-universe breadth for a like-for-like
-        # comparison; v3 regime uses market-wide breadth before screening.
-        old = regime_of(breadth_of(df))
-        now = market_regime(asof_hist, market_breadth_of(asof_hist))
-        books = [("v1", pick_overall_v1(df), hold, 1.0),
-                 ("v2", pick_overall_v2(df), hold, 0.5 if old == "CHOPPY" else 1.0),
-                 ("overall", pick_overall(df, now["regime"]), hold, now["size_mult"]),
-                 ("sector_leaders", pick_sector_leaders(df, tops), hold, 1.0)]
-        pots = pick_potential(df, now["regime"]) if now["size_mult"] else []
-        books += [(f"potential_{h}", pots, h, 1.0) for h in (hold, *POT_HOLDS)]
-        for book, idxs, h, w in books:
-            for idx in idxs:
-                r = df.loc[idx]
+        books = []
+        for name, rows, w in day["books"]:
+            if name == "potential":
+                books += [(f"potential_{h}", rows, h, w) for h in (hold, *POT_HOLDS)]
+            else:
+                books.append((name, rows, hold, w))
+        for book, rows, h, w in books:
+            for r in map(pd.Series, rows):
                 arr = arrs[r.symbol]
                 if book.startswith("potential"):          # same entries for 10/20/30, so horizons compare fairly
                     i = int(arr[0].searchsorted(d.to_datetime64(), side="right"))
@@ -734,6 +774,8 @@ def backtest(hist, sec, args):
                                args.slippage_pct / 100)
                 if res: trades.append(dict(book=book, date=f"{d:%Y-%m-%d}", symbol=r.symbol, sector=r.sector,
                                            type=kind_of(r), w=w, hold=h, **res))
+    db.close()
+    print(f"Backtest cache: {len(cand) - scored} days reused, {scored} scored now")
     if not trades:
         return None
     t = pd.DataFrame(trades)
