@@ -1,0 +1,31 @@
+name: v4-research
+on:
+  workflow_run:
+    workflows: [nse-eod-sync]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: v4-research
+jobs:
+  v4:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/cache@v4
+        with: {path: data/v4, key: "v4-${{ github.run_id }}", restore-keys: v4-}
+      - run: pip install pandas numpy yfinance
+      - run: python -m unittest tests_v4.test_v4 -v
+      - run: python -m v4.run --fetch-actions
+      - run: |
+          git config user.name "nse-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add public/data/v4 reports
+          git diff --cached --quiet && exit 0
+          git commit -m "v4 research"
+          git pull --rebase -X theirs
+          git push
