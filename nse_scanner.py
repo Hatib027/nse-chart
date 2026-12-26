@@ -102,13 +102,20 @@ def load_history(cache: Path, end: date, calendar_days=330, polite_sleep=0.6, of
     while d >= end - timedelta(days=calendar_days):
         if d.weekday() < 5:
             f, none = cache / f"{d:%Y%m%d}.csv", cache / f"{d:%Y%m%d}.none"
-            if f.exists():
-                frames.append(parse_bhav(f.read_bytes(), d))
-            elif not none.exists() and not offline:
+            cached = f.exists()
+            if cached:
+                try:
+                    frames.append(parse_bhav(f.read_bytes(), d))
+                except Exception as e:          # damaged or non-CSV file in the cache: drop it and fetch again
+                    warn(f"  ! {d} unreadable cache file removed ({type(e).__name__})")
+                    f.unlink()
+                    cached = False
+            if not cached and not none.exists() and not offline:
                 try:
                     raw = http_get(BHAV_URL.format(d=f"{d:%d%m%Y}"))
+                    day = parse_bhav(raw, d)    # parse first, so a bad download is never cached
                     f.write_bytes(raw)
-                    frames.append(parse_bhav(raw, d))
+                    frames.append(day)
                     time.sleep(polite_sleep)
                 except urllib.error.HTTPError as e:
                     if e.code == 404:           # holiday / not yet published
