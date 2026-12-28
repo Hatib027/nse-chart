@@ -3,9 +3,14 @@
   "trades": 0
  },
  "meta": {
-  "run_date": "2026-12-28",
-  "today_status": "published",
+  "run_date": "2026-12-29",
+  "today_status": "not_published",
   "run_log": [
+   {
+    "time": "2026-12-29 04:25",
+    "status": "not_published",
+    "asof": "2026-12-28"
+   },
    {
     "time": "2026-12-28 17:15",
     "status": "published",
@@ -100,15 +105,10 @@
     "time": "2026-12-25 15:38",
     "status": "not_published",
     "asof": "2026-12-24"
-   },
-   {
-    "time": "2026-12-25 12:28",
-    "status": "not_published",
-    "asof": "2026-12-24"
    }
   ],
   "asof": "2026-12-28",
-  "generated": "2026-12-28 17:24 IST",
+  "generated": "2026-12-29 04:25 IST",
   "universe": 1426,
   "advancers": 530,
   "decliners": 887,
@@ -192,9 +192,9 @@
    "kept": 6,
    "total": 21
   },
-  "deals_used": 387,
+  "deals_used": 565,
   "sessions": 222,
-  "new_session": true,
+  "new_session": false,
   "warnings": [
    "! 2026-12-25 ignored: file for 2026-12-25 contains trade date 24-Dec-2026",
    "! sessions missing between 30-Jan-2026 and 02-Feb-2026 (84% of prev_close values break)",
@@ -8152,7 +8152,7 @@
    "ats_ratio": 1.8869,
    "acc_days10": 0,
    "turnover_cr": 30.2781,
-   "deal_net_cr": 0.0055,
+   "deal_net_cr": -0.3421,
    "whale_score": 60.9,
    "hype_score": 94.3,
    "potential_score": 76.7,
@@ -8265,7 +8265,7 @@
    "ats_ratio": 1.4574,
    "acc_days10": 1,
    "turnover_cr": 112.4333,
-   "deal_net_cr": 0.0,
+   "deal_net_cr": -0.0234,
    "whale_score": 51.0,
    "hype_score": 90.0,
    "potential_score": 79.1,
@@ -8437,10 +8437,10 @@
    "ats_ratio": 2.1134,
    "acc_days10": 0,
    "turnover_cr": 192.3806,
-   "deal_net_cr": -1.1929,
-   "whale_score": 59.4,
+   "deal_net_cr": 0.239,
+   "whale_score": 59.5,
    "hype_score": 85.6,
-   "potential_score": 74.1,
+   "potential_score": 74.2,
    "is_potential": false,
    "potential_tier": "",
    "range_pos": 0.2035,
@@ -8552,8 +8552,8 @@
    "ats_ratio": 2.4018,
    "acc_days10": 0,
    "turnover_cr": 37.17,
-   "deal_net_cr": 0.0,
-   "whale_score": 62.0,
+   "deal_net_cr": 0.1547,
+   "whale_score": 62.2,
    "hype_score": 82.6,
    "potential_score": 75.4,
    "is_potential": false,
@@ -8568,7 +8568,7 @@
     "delivery_ok",
     "not_hype"
    ],
-   "composite": 48.2,
+   "composite": 48.3,
    "whale": false,
    "hype": true,
    "is_safe": false,
@@ -8725,7 +8725,7 @@
    "ats_ratio": 2.0872,
    "acc_days10": 0,
    "turnover_cr": 40.2223,
-   "deal_net_cr": 0.0,
+   "deal_net_cr": -0.6289,
    "whale_score": 64.3,
    "hype_score": 76.9,
    "potential_score": 73.8,
