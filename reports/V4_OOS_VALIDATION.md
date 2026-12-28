@@ -1,6 +1,6 @@
 # V4 OOS Validation
 
-Generated 2026-12-26T18:42:11+05:30 · config `cab77575903a` · data to 2026-12-24
+Generated 2026-12-28T17:39:00+05:30 · config `cab77575903a` · data to 2026-12-28
 
 
 Forward OOS starts after 2026-12-26. History before it had already been looked at by earlier versions, so it is not counted as OOS.
@@ -17,9 +17,9 @@ Forward OOS starts after 2026-12-26. History before it had already been looked a
 
 | Strategy | trades | expectancy_r | total_return_pct | cagr_pct | max_drawdown_pct | sharpe | sortino | recovery_factor |
 |---|---|---|---|---|---|---|---|---|
-| breakout | — | — | — | — | — | — | — | — |
-| pullback | — | — | — | — | — | — | — | — |
-| momentum | — | — | — | — | — | — | — | — |
+| breakout | 0 | — | — | — | — | — | — | — |
+| pullback | 0 | — | — | — | — | — | — | — |
+| momentum | 0 | — | — | — | — | — | — | — |
 
 ## Walk-forward (rolling, training window only)
 
@@ -34,7 +34,7 @@ Forward OOS starts after 2026-12-26. History before it had already been looked a
 | 2024-12-30 | 2025-06-29 | 2.5 | 3.0 | 21 | -0.776 |
 | 2025-06-30 | 2025-12-29 | 2.5 | 3.0 | 75 | -0.17 |
 | 2025-12-30 | 2026-06-29 | 2.5 | 3.0 | 14 | -1.201 |
-| 2026-06-30 | 2026-12-24 | 2.5 | 2.0 | 8 | -1.082 |
+| 2026-06-30 | 2026-12-26 | 2.5 | 2.0 | 8 | -1.082 |
 
 ### pullback
 
@@ -47,7 +47,7 @@ Forward OOS starts after 2026-12-26. History before it had already been looked a
 | 2024-12-30 | 2025-06-29 | 2.5 | 3.0 | 101 | -0.349 |
 | 2025-06-30 | 2025-12-29 | 2.5 | 3.0 | 301 | -0.376 |
 | 2025-12-30 | 2026-06-29 | 2.5 | 3.0 | 38 | -0.47 |
-| 2026-06-30 | 2026-12-24 | 2.5 | 3.0 | 116 | -0.209 |
+| 2026-06-30 | 2026-12-26 | 2.5 | 3.0 | 116 | -0.209 |
 
 ### momentum
 
@@ -60,4 +60,4 @@ Forward OOS starts after 2026-12-26. History before it had already been looked a
 | 2024-12-30 | 2025-06-29 | 2.5 | 3.0 | 55 | -0.547 |
 | 2025-06-30 | 2025-12-29 | 2.5 | 3.0 | 132 | -0.221 |
 | 2025-12-30 | 2026-06-29 | 2.5 | 3.0 | 28 | -0.087 |
-| 2026-06-30 | 2026-12-24 | 2.5 | 3.0 | 25 | -0.549 |
+| 2026-06-30 | 2026-12-26 | 2.5 | 3.0 | 25 | -0.549 |

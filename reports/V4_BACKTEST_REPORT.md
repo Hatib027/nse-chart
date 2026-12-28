@@ -1,13 +1,13 @@
 # V4 Backtest Report
 
-Generated 2026-12-26T18:42:11+05:30 · config `cab77575903a` · data to 2026-12-24
+Generated 2026-12-28T17:39:00+05:30 · config `cab77575903a` · data to 2026-12-28
 
 
 | Strategy | Status | Why |
 |---|---|---|
-| breakout | RESEARCH | Not classified: corporate actions looked up for 100% of universe symbols, 10% unknown to the source. Numbers below are provisional. |
-| pullback | RESEARCH | Not classified: corporate actions looked up for 100% of universe symbols, 10% unknown to the source. Numbers below are provisional. |
-| momentum | RESEARCH | Not classified: corporate actions looked up for 100% of universe symbols, 10% unknown to the source. Numbers below are provisional. |
+| breakout | REJECTED | Net expectancy -0.358R over 1187 historical trades is not positive. |
+| pullback | REJECTED | Net expectancy -0.267R over 5341 historical trades is not positive. |
+| momentum | REJECTED | Net expectancy -0.21R over 2248 historical trades is not positive. |
 
 ## Development, every signal (net of costs)
 
@@ -22,8 +22,8 @@ Generated 2026-12-26T18:42:11+05:30 · config `cab77575903a` · data to 2026-12-
 | Strategy | trades | win_rate | avg_win_r | avg_loss_r | expectancy_r | profit_factor | avg_hold |
 |---|---|---|---|---|---|---|---|
 | breakout | 167 | 18.0 | 1.64 | -1.244 | -0.726 | 0.3 | 7.1 |
-| pullback | 789 | 29.2 | 1.31 | -1.233 | -0.491 | 0.45 | 8.1 |
-| momentum | 289 | 22.1 | 1.913 | -1.049 | -0.393 | 0.53 | 12.8 |
+| pullback | 790 | 29.1 | 1.31 | -1.233 | -0.493 | 0.45 | 8.1 |
+| momentum | 290 | 22.4 | 1.89 | -1.049 | -0.391 | 0.53 | 12.9 |
 
 ## ₹16,000 portfolio, development + validation
 
