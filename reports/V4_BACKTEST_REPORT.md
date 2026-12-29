@@ -1,13 +1,13 @@
 # V4 Backtest Report
 
-Generated 2026-12-29T06:28:57+05:30 · config `cab77575903a` · data to 2026-12-28
+Generated 2026-12-29T18:22:57+05:30 · config `cab77575903a` · data to 2026-12-29
 
 
 | Strategy | Status | Why |
 |---|---|---|
 | breakout | REJECTED | Net expectancy -0.358R over 1187 historical trades is not positive. |
-| pullback | REJECTED | Net expectancy -0.267R over 5341 historical trades is not positive. |
-| momentum | REJECTED | Net expectancy -0.21R over 2248 historical trades is not positive. |
+| pullback | REJECTED | Net expectancy -0.267R over 5343 historical trades is not positive. |
+| momentum | REJECTED | Net expectancy -0.209R over 2249 historical trades is not positive. |
 
 ## Development, every signal (net of costs)
 
@@ -22,8 +22,8 @@ Generated 2026-12-29T06:28:57+05:30 · config `cab77575903a` · data to 2026-12-
 | Strategy | trades | win_rate | avg_win_r | avg_loss_r | expectancy_r | profit_factor | avg_hold |
 |---|---|---|---|---|---|---|---|
 | breakout | 167 | 18.0 | 1.64 | -1.244 | -0.726 | 0.3 | 7.1 |
-| pullback | 790 | 29.1 | 1.31 | -1.233 | -0.493 | 0.45 | 8.1 |
-| momentum | 290 | 22.4 | 1.89 | -1.049 | -0.391 | 0.53 | 12.9 |
+| pullback | 792 | 29.2 | 1.307 | -1.233 | -0.492 | 0.45 | 8.1 |
+| momentum | 291 | 22.7 | 1.903 | -1.049 | -0.38 | 0.55 | 12.9 |
 
 ## ₹16,000 portfolio, development + validation
 

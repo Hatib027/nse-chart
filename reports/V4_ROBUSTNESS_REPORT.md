@@ -1,6 +1,6 @@
 # V4 Robustness Report
 
-Generated 2026-12-29T06:28:57+05:30 · config `cab77575903a` · data to 2026-12-28
+Generated 2026-12-29T18:22:57+05:30 · config `cab77575903a` · data to 2026-12-29
 
 
 Multiple testing: 23 rule sets counted. Data stops at the lock date.
@@ -166,7 +166,7 @@ Bootstrap, development: `{"lo": -0.353, "hi": -0.103, "lo_adjusted": -0.417, "p_
 | Media | 43 | -0.43 |
 | Metal | 189 | -0.146 |
 | Oil & Gas | 13 | 0.701 |
-| Other | 3728 | -0.278 |
+| Other | 3730 | -0.278 |
 | PSU Bank | 166 | -0.231 |
 | Pharma | 137 | -0.355 |
 | Realty | 99 | -0.057 |
@@ -250,7 +250,7 @@ Bootstrap, development: `{"lo": -0.357, "hi": -0.021, "lo_adjusted": -0.452, "p_
 | Media | 23 | -0.868 |
 | Metal | 73 | 0.057 |
 | Oil & Gas | 10 | 0.494 |
-| Other | 1721 | -0.217 |
+| Other | 1722 | -0.215 |
 | PSU Bank | 93 | -0.047 |
 | Pharma | 32 | 0.121 |
 | Realty | 39 | -0.438 |
