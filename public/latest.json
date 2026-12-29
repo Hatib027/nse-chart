@@ -7,6 +7,11 @@
   "today_status": "not_published",
   "run_log": [
    {
+    "time": "2026-12-29 06:17",
+    "status": "not_published",
+    "asof": "2026-12-28"
+   },
+   {
     "time": "2026-12-29 05:29",
     "status": "not_published",
     "asof": "2026-12-28"
@@ -100,15 +105,10 @@
     "time": "2026-12-25 18:25",
     "status": "not_published",
     "asof": "2026-12-24"
-   },
-   {
-    "time": "2026-12-25 18:06",
-    "status": "published",
-    "asof": "2026-12-25"
    }
   ],
   "asof": "2026-12-28",
-  "generated": "2026-12-29 05:29 IST",
+  "generated": "2026-12-29 06:17 IST",
   "universe": 1426,
   "advancers": 530,
   "decliners": 887,
