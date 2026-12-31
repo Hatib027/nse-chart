@@ -1,6 +1,6 @@
 # V4 Backtest Report
 
-Generated 2026-12-31T17:58:26+05:30 · config `cab77575903a` · data to 2026-12-31
+Generated 2027-01-01T01:57:39+05:30 · config `cab77575903a` · data to 2026-12-31
 
 
 | Strategy | Status | Why |
