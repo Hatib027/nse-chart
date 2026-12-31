@@ -4,8 +4,13 @@
  },
  "meta": {
   "run_date": "2027-01-01",
-  "today_status": "download_failed",
+  "today_status": "not_published",
   "run_log": [
+   {
+    "time": "2027-01-01 02:37",
+    "status": "not_published",
+    "asof": "2026-12-31"
+   },
    {
     "time": "2027-01-01 02:13",
     "status": "download_failed",
@@ -100,15 +105,10 @@
     "time": "2026-12-26 17:21",
     "status": "no_session",
     "asof": "2026-12-24"
-   },
-   {
-    "time": "2026-12-26 17:14",
-    "status": "no_session",
-    "asof": "2026-12-24"
    }
   ],
   "asof": "2026-12-31",
-  "generated": "2027-01-01 02:13 IST",
+  "generated": "2027-01-01 02:37 IST",
   "universe": 1416,
   "advancers": 1006,
   "decliners": 401,
@@ -209,12 +209,9 @@
   "sessions": 222,
   "new_session": false,
   "warnings": [
-   "! 2027-01-01 HTTP 403",
-   "! 2026-12-25 HTTP 403",
+   "! 2026-12-25 ignored: file for 2026-12-25 contains trade date 24-Dec-2026",
    "! sessions missing between 30-Jan-2026 and 02-Feb-2026 (84% of prev_close values break)",
-   "! sessions missing between 06-Nov-2026 and 09-Nov-2026 (77% of prev_close values break)",
-   "! BULK deals: HTTP Error 403: Forbidden",
-   "! BLOCK deals: HTTP Error 403: Forbidden"
+   "! sessions missing between 06-Nov-2026 and 09-Nov-2026 (77% of prev_close values break)"
   ]
  },
  "sectors": [
