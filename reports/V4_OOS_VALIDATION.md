@@ -1,6 +1,6 @@
 # V4 OOS Validation
 
-Generated 2027-01-01T03:52:36+05:30 · config `cab77575903a` · data to 2026-12-31
+Generated 2027-01-01T21:53:31+05:30 · config `cab77575903a` · data to 2027-01-01
 
 
 Forward OOS starts after 2026-12-26. History before it had already been looked at by earlier versions, so it is not counted as OOS.
@@ -10,7 +10,7 @@ Forward OOS starts after 2026-12-26. History before it had already been looked a
 | Strategy | trades | win_rate | avg_win_r | avg_loss_r | expectancy_r | profit_factor | avg_hold |
 |---|---|---|---|---|---|---|---|
 | breakout | 0 | — | — | — | — | — | — |
-| pullback | 1 | 0.0 | — | -1.232 | -1.232 | 0.0 | 2.0 |
+| pullback | 2 | 0.0 | — | -1.303 | -1.303 | 0.0 | 2.0 |
 | momentum | 0 | — | — | — | — | — | — |
 
 ## Forward OOS, portfolio
@@ -18,7 +18,7 @@ Forward OOS starts after 2026-12-26. History before it had already been looked a
 | Strategy | trades | expectancy_r | total_return_pct | cagr_pct | max_drawdown_pct | sharpe | sortino | recovery_factor |
 |---|---|---|---|---|---|---|---|---|
 | breakout | 0 | — | 0.0 | — | 0.0 | — | — | — |
-| pullback | 1 | -1.4 | 0.43 | — | -0.56 | 3.73 | 7.05 | 0.76 |
+| pullback | 1 | -1.4 | 0.52 | — | -0.56 | 4.09 | 7.31 | 0.91 |
 | momentum | 0 | — | 0.0 | — | 0.0 | — | — | — |
 
 ## Walk-forward (rolling, training window only)

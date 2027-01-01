@@ -1,6 +1,6 @@
 # V4 Robustness Report
 
-Generated 2027-01-01T03:52:36+05:30 · config `cab77575903a` · data to 2026-12-31
+Generated 2027-01-01T21:53:31+05:30 · config `cab77575903a` · data to 2027-01-01
 
 
 Multiple testing: 23 rule sets counted. Data stops at the lock date.
@@ -158,7 +158,7 @@ Bootstrap, development: `{"lo": -0.353, "hi": -0.103, "lo_adjusted": -0.417, "p_
 | Bank | 108 | -0.488 |
 | Capital Goods | 52 | -0.082 |
 | Consumer Durables | 79 | -0.394 |
-| Energy | 300 | -0.12 |
+| Energy | 301 | -0.124 |
 | FMCG | 126 | -0.38 |
 | Fin Services | 132 | -0.374 |
 | Healthcare | 39 | -0.439 |
