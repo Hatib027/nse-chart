@@ -1,6 +1,6 @@
 # V4 Data Quality Report
 
-Generated 2027-01-02T02:43:51+05:30 · config `cab77575903a` · data to 2027-01-01
+Generated 2027-01-02T03:19:33+05:30 · config `cab77575903a` · data to 2027-01-01
 
 
 | Check | Result |
@@ -15,7 +15,7 @@ Generated 2027-01-02T02:43:51+05:30 · config `cab77575903a` · data to 2027-01-
 | last | "2027-01-01" |
 | missing_sessions_suspected | [["2021-11-03", "2021-11-08", 0.79], ["2022-08-05", "2022-08-10", 0.74]] |
 | missing_candles_within_listing | 324158 |
-| download_errors | ["2022-08-08 UnicodeDecodeError"] |
+| download_errors | ["2022-08-08 UnicodeDecodeError", "2026-12-26 ParserError", "2027-01-02 ParserError"] |
 | bad_files | [] |
 | action_coverage | 1.0 |
 | action_unknown_share | 0.1 |
